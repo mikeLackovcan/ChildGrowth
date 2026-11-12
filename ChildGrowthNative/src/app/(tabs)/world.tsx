@@ -18,6 +18,11 @@ import {
   type WorldBuildingType, type WorldPlacement,
 } from '../../lib/worldEconomy';
 
+import { dailyParcel, customerOrder, goods } from '../../lib/townMarket';
+import { localDateKey } from '../../lib/questSchedule';
+const pictures = { kite: '🪁', boat: '⛵', bear: '🧸' };
+const parcelSpots = [{ left: '15%', top: '38%' }, { left: '72%', top: '17%' }, { left: '60%', top: '80%' }] as const;
+
 const MAP_WIDTH = 400;
 const MAP_HEIGHT = 560;
 import { WORLD_PLOTS as PLOTS } from '../../lib/worldEconomy';
@@ -118,7 +123,16 @@ export default function MyWorldScreen() {
   const app = useAppStore();
   const world = useWorldStore();
   const ownerKey = app.userId || app.nickname || 'guest-local';
-  const availablePower = worldPowerBalance(app.totalEarned, world.spentPower);
+  const availablePower = worldPowerBalance(app.totalEarned, world.spentPower, world.market.power);
+  const [day, setDay] = useState(localDateKey());
+  useEffect(() => { const timer = setInterval(() => setDay(localDateKey()), 15000); return () => clearInterval(timer); }, []);
+  const market = world.market;
+  const served = market.orderDay === day ? market.served : 0;
+  const order = customerOrder(ownerKey, day, served);
+  const cap = app.dailyEarnings.date === day ? app.dailyEarnings.coins : 0;
+  const parcel = dailyParcel(ownerKey, day, cap);
+  const [wrong, setWrong] = useState(false);
+  useEffect(() => setWrong(false), [ownerKey, day, served]);
   const earnedToday = todayBuildPower(app.tasks);
   const [selectedType, setSelectedType] = useState<WorldBuildingType | null>(null);
   const [selectedPlot, setSelectedPlot] = useState<string | null>(null);
@@ -205,9 +219,21 @@ export default function MyWorldScreen() {
       <TownBase />
       {PLOTS.map(plot => { const placement = world.placements.find(item => item.plotId === plot.id); return placement ? <WorldItemSprite key={plot.id} placement={placement} x={plot.x} y={plot.y} /> : <EmptyPlot key={plot.id} x={plot.x} y={plot.y} active={Boolean(selectedType) || selectedPlot === plot.id} />; })}
       {PLOTS.map((plot, index) => { const placement = world.placements.find(item => item.plotId === plot.id); return <Pressable key={`touch-${plot.id}`} disabled={!ready} accessibilityRole="button" accessibilityState={{ selected: selectedPlot === plot.id, disabled: !ready }} accessibilityLabel={placement ? t('world_item_level', { item: itemName(placement.type), level: placement.level }) : t('world_plot_number', { number: index + 1 })} onPress={() => pressPlot(plot.id)} style={[styles.plotTouch, selectedPlot === plot.id && styles.plotTouchSelected, { left: `${((plot.x - 38) / MAP_WIDTH) * 100}%`, top: `${((plot.y - 42) / MAP_HEIGHT) * 100}%` }]} />; })}
+      {ready && !selectedType && cap > 0 && market.parcelDay < day && <Pressable accessibilityRole="button" accessibilityLabel={t('town_parcel')} onPress={() => world.trade(ownerKey, day, 'parcel')} style={[styles.parcel, parcelSpots[parcel.spot]]}><Text style={{fontSize: 25}}>📦</Text></Pressable>}
       <Animated.View pointerEvents="none" style={[styles.worldHero, { width: heroWidth, height: heroHeight, transform: heroPosition.getTranslateTransform() }]}><AnimatedQuestHero id={app.currentAvatar} motion={heroMotion} style={{ width: heroWidth, height: heroHeight }} /></Animated.View>
     </View>
     <View style={styles.instructionRow}><Sparkles size={18} color="#3270EB" /><Text accessibilityLiveRegion="polite" style={styles.instruction}>{message}</Text></View>
+    {ready && <View style={styles.market}>
+      <Text style={styles.sectionTitle}>{t('town_stall')}</Text>
+      <Text style={styles.dailyLabel} accessibilityLiveRegion="polite">{t('town_till', { amount: formatNumber(market.coins) })}</Text>
+      {served < 3 ? <>
+        <Text style={[styles.upgradeTitle, { color: '#183451' }]}>{t('town_order', { item: pictures[order] + ' ' + t('town_' + order) })}</Text>
+        <View style={styles.goods}>{goods.map(item => <Pressable key={item} accessibilityRole="button" accessibilityLabel={t('town_' + item)} style={styles.good} onPress={() => setWrong(!world.trade(ownerKey, day, item))}><Text style={{fontSize: 27}}>{pictures[item]}</Text></Pressable>)}</View>
+        {wrong && <Text accessibilityLiveRegion="polite">{t('town_retry')}</Text>}
+      </> : <Text>{t('town_sold')}</Text>}
+      {market.coins >= 5 && <Pressable style={styles.exchange} accessibilityRole="button" onPress={() => world.trade(ownerKey, day, 'power')}><Text style={[styles.upgradeTitle, { color: '#183451' }]}>{t('town_exchange')}</Text></Pressable>}
+      <Text accessibilityLiveRegion="polite">{market.parcelDay === day ? market.parcelCoins ? t('town_found', { amount: formatNumber(market.parcelCoins) }) : t('town_empty') : cap > 0 ? t('town_parcel') : t('town_unlock')}</Text>
+    </View>}
     {currentBuilding && currentMeta && currentMeta.maxLevel > 1 && <Pressable accessibilityRole="button" disabled={currentBuilding.level >= currentMeta.maxLevel} onPress={upgrade} style={[styles.upgradeRow, currentBuilding.level >= currentMeta.maxLevel && styles.upgradeDisabled]}>
       <ItemThumbnail type={currentBuilding.type} /><View style={{ flex: 1 }}><Text style={styles.upgradeTitle}>{t('world_item_level', { item: itemName(currentBuilding.type), level: currentBuilding.level })}</Text><Text style={styles.upgradeMeta}>{currentBuilding.level >= currentMeta.maxLevel ? t('world_max_level') : t('world_power_cost', { count: formatNumber(nextUpgrade) })}</Text></View>{currentBuilding.level < currentMeta.maxLevel && <ArrowUp size={22} color="#FFFFFF" />}
     </Pressable>}
@@ -218,6 +244,11 @@ export default function MyWorldScreen() {
 }
 
 const styles = StyleSheet.create({
+  market: { width: '100%', maxWidth: 600, gap: 8, paddingVertical: 12 },
+  goods: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
+  good: { minWidth: 56, minHeight: 52, borderRadius: 14, backgroundColor: '#DCECF9', alignItems: 'center', justifyContent: 'center' },
+  exchange: { minHeight: 48, padding: 10, borderRadius: 12, backgroundColor: '#D9F3CB', justifyContent: 'center' },
+  parcel: { position: 'absolute', zIndex: 50, width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFF5CE', alignItems: 'center', justifyContent: 'center' },
   plotDiamondActive: { backgroundColor: 'rgba(255,243,186,0.94)', borderColor: '#3270EB', borderWidth: 3, shadowColor: '#FFFFFF', shadowOpacity: 0.9, shadowRadius: 9, elevation: 5 },
   plotDiamondIdle: { width: 18, height: 18, borderRadius: 9, backgroundColor: 'rgba(255,255,255,0.6)', borderColor: 'rgba(50,112,235,0.42)', borderWidth: 2, transform: [] },
   plotTouchSelected: { borderWidth: 3, borderColor: '#3270EB', backgroundColor: 'rgba(255,255,255,0.16)' },

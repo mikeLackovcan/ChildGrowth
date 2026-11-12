@@ -73,6 +73,8 @@ Do not remove or silently change these features during redesigns:
 
 ### My World
 
+- The town toy stall offers three picture orders per local day, each worth 3 Town Coins. Trade 5 for 500 Build Power. Once a child earns quest coins, one map parcel appears: equal chances of zero or a positive Town Coin amount up to the quest coins earned that day (absolute maximum 100). Opening is free, final for that day and never changes the family goal or avatar wallet.
+
 - Navigation order is Quests, My World, Prizes, Shop.
 - Keep Build Power separate from spendable coins. A new child receives 5,000 starter Build Power and earns up to 10,000 per day in direct proportion to completed due quests.
 - The child drags buildings and decorations from a visual tray onto glowing plots. Tap-then-place remains available for accessibility.

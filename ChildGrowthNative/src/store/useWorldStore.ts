@@ -10,7 +10,13 @@ import {
   type WorldPlacement,
 } from '../lib/worldEconomy';
 
+import { dailyParcel, customerOrder } from '../lib/townMarket';
+import { localDateKey } from '../lib/questSchedule';
+
+type Market = { coins: number; power: number; parcelDay: string; parcelCoins: number; orderDay: string; served: number };
+const freshMarket = (): Market => ({ coins: 0, power: 0, parcelDay: '', parcelCoins: 0, orderDay: '', served: 0 });
 type SavedWorld = {
+  market: Market;
   spentPower: number;
   placements: WorldPlacement[];
   updatedAt: number;
@@ -19,12 +25,14 @@ type SavedWorld = {
 type WorldStore = SavedWorld & {
   ownerKey: string | null;
   hydrated: boolean;
+  trade: (owner: string, day: string, action: string) => boolean;
   hydrate: (ownerKey: string) => Promise<void>;
   placeBuilding: (plotId: string, type: WorldBuildingType, availablePower: number) => boolean;
   upgradeBuilding: (plotId: string, availablePower: number) => boolean;
 };
 
 const starterWorld = (): SavedWorld => ({
+  market: freshMarket(),
   spentPower: 0,
   placements: [{ plotId: 'home', type: 'home', level: 1 }],
   updatedAt: 0,
@@ -41,6 +49,7 @@ export const useWorldStore = create<WorldStore>((set, get) => {
   let hydrationVersion = 0;
   const persist = async (ownerKey: string) => {
     const snapshot: SavedWorld = {
+      market: get().market,
       spentPower: get().spentPower,
       placements: get().placements,
       updatedAt: Date.now(),
@@ -72,7 +81,29 @@ export const useWorldStore = create<WorldStore>((set, get) => {
       } catch (_) {
         // The starter world remains a complete offline fallback.
       }
-      if (version === hydrationVersion) set({ ...best, ownerKey, hydrated: true });
+      if (version === hydrationVersion) set({ ...best, market: { ...freshMarket(), ...best.market }, ownerKey, hydrated: true });
+    },
+    trade: (owner, day, action) => {
+      const { ownerKey, hydrated, market } = get();
+      if (!hydrated || ownerKey !== owner || day !== localDateKey()) return false;
+      const next = { ...market };
+      if (action === 'parcel') {
+        const ledger = useAppStore.getState().dailyEarnings;
+        if (day <= market.parcelDay || ledger.date !== day || ledger.coins < 1) return false;
+        next.parcelDay = day;
+        next.parcelCoins = dailyParcel(owner, day, ledger.coins).coins;
+        next.coins += next.parcelCoins;
+      } else if (action === 'power') {
+        if (next.coins < 5) return false;
+        next.coins -= 5; next.power += 500;
+      } else {
+        const served = market.orderDay === day ? market.served : 0;
+        if (market.orderDay > day || served >= 3 || action !== customerOrder(owner, day, served)) return false;
+        next.served = served + 1; next.orderDay = day; next.coins += 3;
+      }
+      set({ market: next });
+      void persist(owner).catch(() => undefined);
+      return true;
     },
     placeBuilding: (plotId, type, availablePower) => {
       if (!canPlaceBuilding(get().placements, plotId, type, availablePower)) return false;

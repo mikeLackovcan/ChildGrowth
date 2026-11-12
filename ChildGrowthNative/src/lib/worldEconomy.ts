@@ -59,8 +59,8 @@ export function todayBuildPower(tasks: Task[]): number {
   return Math.round((complete / due.length) * DAILY_BUILD_POWER);
 }
 
-export function worldPowerBalance(totalEarnedCoins: number, spentPower: number): number {
-  return Math.max(0, STARTER_BUILD_POWER + Math.max(0, totalEarnedCoins) * 100 - Math.max(0, spentPower));
+export function worldPowerBalance(totalEarnedCoins: number, spentPower: number, townPower = 0): number {
+  return Math.max(0, STARTER_BUILD_POWER + Math.max(0, totalEarnedCoins) * 100 + Math.max(0, townPower) - Math.max(0, spentPower));
 }
 
 export function canPlaceBuilding(
