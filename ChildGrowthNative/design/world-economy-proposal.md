@@ -1,36 +1,40 @@
-# What can I do in my town today?
+# My World · Run a little town
 
-Design proposal for Quest Champ. Quantities below are starting values to playtest.
+Branch design proposal. Prices and quantities are playtest values.
 
-Today a child starts with a home on a ten-plot map. Build Power pays for buildings and upgrades. The bakery costs 7,500 Power, but owning one gives the child nothing to bake. Make the buildings useful before expanding the map.
+## The first two minutes
 
-## First playable slice · Make a picnic
+A neighbor walks up to the child's home with a picture of a toy boat. Tap the porch workbench, choose the boat, then drag it to the neighbor or tap Deliver. The neighbor walks away carrying it. The till shows three Town Coins. The child can open the map edge and see exactly what those three coins bought toward the next patch of land. The picnic can appear later as one café order among many.
 
-1. Tap Home. Choose a picture of berry toast or a picnic basket. The chosen project stays until finished and can be changed without losing ingredients.
-2. Tap the home's garden. Pick one ingredient from two illustrated beds: two berries or two wheat. The starter garden is part of Home, so even a town with every plot occupied can play.
-3. At Home, spend two berries to fill the basket. With a bakery, two wheat make one loaf. One loaf and one berry make berry toast. Show the ingredients beside the result, with the missing ingredient greyed out. Tapping it points to the garden.
-4. Drag the finished food to the picnic blanket, or tap the food and then the blanket. The equipped hero carries it across the map. Neighbors sit down, the blanket gains a picnic scene, and the child can revisit it. It costs no avatar coins.
+## Which buildings do what?
 
-The first basket takes one visit. Toast asks the child to plan two harvests and decide whether to save Build Power for the bakery. Show the bakery requirement before they choose toast. Let them preview the finished scene.
+- **Home and porch stall.** Pick one of two picture orders. Assemble a kite or toy boat by matching two large pieces. A starter sale earns 3 Town Coins and uses one order. The porch is part of the existing home, so it works even on a full map.
+- **Bakery.** Choose a loaf shape, slide it into the oven and take it to the customer for 6 coins. A filled shelf also lets the baker sell the next order automatically while the child is away. Show the customer, item and price before baking.
+- **Art studio.** Choose a color and stamp a sign. Sell it for 6 coins or keep it and hang it over a shop door. Keeping it spends that order but leaves a visible creation in town.
+- **Café.** Make a drink for 6 coins. If a bakery has prepared a loaf, serve it with the drink for 10 coins total using one café order. Reserve the loaf for the café so the bakery cannot also sell it. A standalone bakery sale plus a separate café sale earns 12 but uses two customer orders. This makes the combo a real choice.
+- **Library.** Match a book cover to a neighbor's picture request. Returning the book opens a new illustrated page for the town album. A useful public building can reward curiosity without every tap becoming a sale.
+- **Park and homes.** Place benches, choose where residents gather and watch them use what was built. Give neighbors recognizable favorite shops so the same streets feel inhabited. No rent collection or penalties for absent children.
 
-## Rules that make choices matter
+## Where the money comes from
 
-- Each child starts with one garden harvest. Each distinct completed regular quest earns one more harvest, up to three per local day. Bank up to six. Opening the app, spinning the wheel and tapping buildings do not mint supplies. An unspent harvest survives a missed day.
-- A harvest is spent only when the child picks a crop. Recipes complete immediately. Show ingredient counts before confirming. Baking spends the wheat and produces the loaf in one action. No waiting timers, spoiled food or hungry villagers.
-- Keep Build Power for construction and levels. Inventory contains only berries, wheat and bread in the prototype. Baskets and toast go directly to the selected project. Family prizes, lifetime goals and avatar coins keep their existing accounting.
-- Let a child move a building for free, including swapping two occupied plots. Repositioning preserves its level and never triggers another harvest or project reward.
-- Let the bakery's second level offer a choice: bake one loaf for two wheat, or bake two for three. An upgrade changes a decision the child can see. Test this before giving every building a production menu.
+Keep the avatar wallet and family reward targets as they are. Build Power buys buildings and upgrades. Introduce one separate town wallet, **Town Coins**, used for land and optional decorations. Show Power only in construction and Town Coins only at tills, decorations and the land office.
 
-## Two follow-up directions
+Give each child two starter customer orders once. A distinct completed regular quest adds one more, up to four new orders per local day. Bank up to eight; unused orders and existing Town Coins persist. Any shop can use a banked order. A manual sale pays the same as an automatic sale. To run a shop while away, choose an item and stock the shelf: one item plus one reserved order produces one sale after 30 minutes. Stocking reserves that order immediately. Limit each starter shop to two stocked items. On return, show what sold, then collect the till in one tap. No hourly visits, loss, interest or unlimited income from reopening the app. Building levels can add shelf space or recipes. Validate these limits with families before release.
 
-**Neighborhood projects.** The school requests a class picnic, the park hosts it, and the studio makes its banner. The child chooses which gathering to finish first. Reuse the same ingredients and delivery gesture. Choose this direction if children enjoy deciding whom to help.
+## How the map grows
 
-**Town layout strategy.** Highlight a bakery and an adjacent café when the pair can serve a breakfast together. Show a preview before moving either building. Use explicit neighboring plot IDs so odd map geometry or device size cannot change the rule. Reward the pair with a breakfast scene. Choose this direction if children rearrange their town voluntarily.
+Keep the ten current plot IDs and their positions. Preview a neighboring district across a bridge. A 60-coin Meadow adds six plots; later, a 120-coin Riverside adds eight. With two starter orders and four quests per day, a child making only porch sales can reach Meadow on day five. At a bakery paying six per order, ten sales cover it. Actual pace depends on which shop the child builds and what they choose to spend.
 
-## Prototype and release criteria
+Prototype districts as adjoining map panels reached by tapping a bridge or swiping, with a small overview to jump home. Keep buildings at today's readable scale. Each district gets its own terrain art and plot IDs. Preview the plot count and exact price before purchase. Charge and unlock together once; moving a building between unlocked plots is free. Existing families can expand even if every original plot is occupied.
 
-Build the garden, bakery and picnic interaction behind a branch-only prototype first. Reuse the existing isometric art and hero movement. Put one action sheet on the selected building and a small ingredient tray on the map. For younger readers, icons must show what goes in and what comes out. Include tap alternatives, reduced motion, accessible names and EN/CS/ES/DE copy.
+## What a parent might buy later
 
-Migrate old saves by adding inventory and a starter harvest once per child. Preserve all existing plots, levels and Power. Use stable quest/day and delivery IDs so checking, undoing and rechecking a quest cannot award another harvest. Keep an offline action queue per child. Reconcile each action once, with an atomic balance check before spending. Test two devices spending the last berries, switching siblings offline, and restoring a full town after reinstall.
+First make earned expansion fun on its own. Later consider a one-time themed world, such as Harbor Island with a ferry and lighthouse, available through the signed-in parent's Family area. Give it extra space and distinctive things to build. Keep everyday shop earnings and the two earned districts available to every family. Decide whether the purchase covers all siblings before pricing it; my recommendation is family-wide access with each child designing their own island. Confirm on the parent screen what is included and restore access on a replacement device. Keep purchase prompts off children's maps.
 
-In a supervised playtest, ask a younger child to make a picnic without reading the instructions aloud. Ask an older child how they would get two loaves with three wheat. Watch where either child stalls, guesses at icons or looks for a countdown. Ship the next building only once children can find a missing ingredient, deliver a finished item and explain a choice they made.
+## First prototype and checks
+
+Start with Home, one bakery, the town till and the six-plot Meadow. Reuse the existing hero, storefront art and tap/drag controls. Add a shop sign, product sprite and customer walk from door to counter. Show one picture order at a time, a price and a single next action. Support tap-only play, reduced motion, and short accessible labels in EN/CS/ES/DE.
+
+Version existing world saves. Keep placements, levels and spent Power. Scope wallets, orders, inventory and land to each child. Record sales, quest awards and purchases with stable IDs and atomic balance checks. Persist offline actions and reconcile once across devices; never award a second order for undoing and rechecking a quest. Check an offline sale, two devices collecting the same till, two devices buying the same Meadow, sibling switching, a full legacy map and recovery on a replacement phone.
+
+Ask a younger child to sell one toy and point to what they are saving for. Ask an older child whether to sell a loaf now or reserve it for the café, and why. Use those observations to decide whether the next investment is another shop, a clearer map edge, or a better way to see the till.
