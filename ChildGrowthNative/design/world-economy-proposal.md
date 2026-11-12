@@ -38,3 +38,7 @@ Start with Home, one bakery, the town till and the six-plot Meadow. Reuse the ex
 Version existing world saves. Keep placements, levels and spent Power. Scope wallets, orders, inventory and land to each child. Record sales, quest awards and purchases with stable IDs and atomic balance checks. Persist offline actions and reconcile once across devices; never award a second order for undoing and rechecking a quest. Check an offline sale, two devices collecting the same till, two devices buying the same Meadow, sibling switching, a full legacy map and recovery on a replacement phone.
 
 Ask a younger child to sell one toy and point to what they are saving for. Ask an older child whether to sell a loaf now or reserve it for the café, and why. Use those observations to decide whether the next investment is another shop, a clearer map edge, or a better way to see the till.
+
+## Goal: a working 20-building economy
+
+Create an initial roster of 20 interactive buildings, including homes, shops and an electricity company. Connect them through goods, services and Town Coin payments. Each day the child's household earns income and pays the electricity company a bill. Show income, bill and coins kept together; balance the starter household so it can save toward land after paying for power. This is planned work, not implemented behavior.
