@@ -19,6 +19,7 @@ export type WorldBuildingType =
   | 'library'
   | 'clubhouse'
   | 'cafe'
+  | 'utility'
   | 'studio'
   | 'tree'
   | 'bench'
@@ -40,6 +41,7 @@ export const WORLD_BUILDINGS: Record<WorldBuildingType, {
   color: string;
 }> = {
   home: { nameKey: 'world_item_home', icon: '🏠', cost: 5_000, upgradeCost: 8_000, maxLevel: 3, category: 'building', color: '#3270EB' },
+  utility: { nameKey: 'town_utility', icon: '⚡', cost: 4500, upgradeCost: 0, maxLevel: 1, category: 'building', color: '#198B85' },
   park: { nameKey: 'world_item_park', icon: '🌳', cost: 4_000, upgradeCost: 7_000, maxLevel: 3, category: 'nature', color: '#8FCB24' },
   bakery: { nameKey: 'world_item_bakery', icon: '🥐', cost: 7_500, upgradeCost: 12_000, maxLevel: 3, category: 'building', color: '#FF806C' },
   school: { nameKey: 'world_item_school', icon: '🏫', cost: 10_000, upgradeCost: 16_000, maxLevel: 3, category: 'building', color: '#F6B83F' },
@@ -80,4 +82,9 @@ export function newlyAffordableBuilding(before: number, after: number, placement
     .filter(type => WORLD_BUILDINGS[type].cost > before && WORLD_BUILDINGS[type].cost <= after
       && !placements.some(item => item.type === type))
     .sort((a, b) => WORLD_BUILDINGS[b].cost - WORLD_BUILDINGS[a].cost)[0] || null;
+}
+
+export function householdPay(placements: WorldPlacement[]) {
+  const homes = placements.filter(p => p.type === 'home').length;
+  return { income: homes * 6, bill: homes * 2, local: placements.some(p => p.type === 'utility') };
 }

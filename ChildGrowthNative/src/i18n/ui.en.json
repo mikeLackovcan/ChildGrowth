@@ -1,4 +1,11 @@
 {
+  "town_utility": "Power company",
+  "town_utility_till": "Power payments: {{amount}} 🪙",
+  "town_collect": "Collect payments",
+  "town_payday": "Household payday",
+  "town_receipt": "Income +{{income}} 🪙 · Electricity −{{bill}} 🪙",
+  "town_paid": "Bill paid today ✓",
+  "town_keep": "Pay bill and keep {{amount}} 🪙",
   "town_stall": "Toy stall",
   "town_till": "Town Coins: {{amount}}",
   "town_order": "Please pack: {{item}}",

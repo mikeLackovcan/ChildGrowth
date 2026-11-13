@@ -73,6 +73,8 @@ Do not remove or silently change these features during redesigns:
 
 ### My World
 
+- Household payday: settle once per local day for all homes together. Each earns 6 Town Coins and spends 2 on electricity. An owned power company receives those payments in a shared collectible till; otherwise they leave town. No missed-day bills or debt.
+
 - The town toy stall offers three picture orders per local day, each worth 3 Town Coins. Trade 5 for 500 Build Power. Once a child earns quest coins, one map parcel appears: equal chances of zero or a positive Town Coin amount up to the quest coins earned that day (absolute maximum 100). Opening is free, final for that day and never changes the family goal or avatar wallet.
 
 - Navigation order is Quests, My World, Prizes, Shop.

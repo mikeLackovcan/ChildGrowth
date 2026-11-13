@@ -4,7 +4,7 @@ import { auth } from '../lib/firebase';
 import { loadOwnCloudData, saveOwnCloudData } from '../lib/familyCloud';
 import { useAppStore } from './useAppStore';
 import {
-  canPlaceBuilding,
+  canPlaceBuilding, householdPay,
   WORLD_BUILDINGS,
   type WorldBuildingType,
   type WorldPlacement,
@@ -13,8 +13,8 @@ import {
 import { dailyParcel, customerOrder } from '../lib/townMarket';
 import { localDateKey } from '../lib/questSchedule';
 
-type Market = { coins: number; power: number; parcelDay: string; parcelCoins: number; orderDay: string; served: number };
-const freshMarket = (): Market => ({ coins: 0, power: 0, parcelDay: '', parcelCoins: 0, orderDay: '', served: 0 });
+type Market = { payday: string; till: number; receipt: { income: number; bill: number } | null; coins: number; power: number; parcelDay: string; parcelCoins: number; orderDay: string; served: number };
+const freshMarket = (): Market => ({ payday: '', till: 0, receipt: null, coins: 0, power: 0, parcelDay: '', parcelCoins: 0, orderDay: '', served: 0 });
 type SavedWorld = {
   market: Market;
   spentPower: number;
@@ -87,7 +87,17 @@ export const useWorldStore = create<WorldStore>((set, get) => {
       const { ownerKey, hydrated, market } = get();
       if (!hydrated || ownerKey !== owner || day !== localDateKey()) return false;
       const next = { ...market };
-      if (action === 'parcel') {
+      if (action === 'payday') {
+        if (day <= market.payday) return false;
+        const { income, bill, local } = householdPay(get().placements);
+        if (!income) return false;
+        next.payday = day; next.receipt = { income, bill };
+        next.coins += income - bill;
+        if (local) next.till += bill;
+      } else if (action === 'utility') {
+        if (!next.till || !householdPay(get().placements).local) return false;
+        next.coins += next.till; next.till = 0;
+      } else if (action === 'parcel') {
         const ledger = useAppStore.getState().dailyEarnings;
         if (day <= market.parcelDay || ledger.date !== day || ledger.coins < 1) return false;
         next.parcelDay = day;

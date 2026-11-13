@@ -1,4 +1,11 @@
 {
+  "town_utility": "Stromwerk",
+  "town_utility_till": "Stromkasse: {{amount}} 🪙",
+  "town_collect": "Kasse leeren",
+  "town_payday": "Haushaltskasse",
+  "town_receipt": "Einnahmen +{{income}} 🪙 · Strom −{{bill}} 🪙",
+  "town_paid": "Heute bezahlt ✓",
+  "town_keep": "Bezahlen und {{amount}} 🪙 behalten",
   "town_stall": "Spielzeugstand",
   "town_till": "Stadtmünzen: {{amount}}",
   "town_order": "Bitte einpacken: {{item}}",

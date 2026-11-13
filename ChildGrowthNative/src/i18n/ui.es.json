@@ -1,4 +1,11 @@
 {
+  "town_utility": "Compañía eléctrica",
+  "town_utility_till": "Pagos de luz: {{amount}} 🪙",
+  "town_collect": "Cobrar pagos",
+  "town_payday": "Ingresos del hogar",
+  "town_receipt": "Ingresos +{{income}} 🪙 · Luz −{{bill}} 🪙",
+  "town_paid": "Luz pagada hoy ✓",
+  "town_keep": "Pagar y guardar {{amount}} 🪙",
   "town_stall": "Puesto de juguetes",
   "town_till": "Monedas del pueblo: {{amount}}",
   "town_order": "Prepara: {{item}}",

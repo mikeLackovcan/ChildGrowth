@@ -14,7 +14,7 @@ import { playSound } from '../../lib/sound';
 import useReducedMotion from '../../hooks/useReducedMotion';
 import { worldDropTarget } from '../../lib/worldPlacement';
 import {
-  STARTER_BUILD_POWER, todayBuildPower, worldPowerBalance, WORLD_BUILDINGS,
+  householdPay, STARTER_BUILD_POWER, todayBuildPower, worldPowerBalance, WORLD_BUILDINGS,
   type WorldBuildingType, type WorldPlacement,
 } from '../../lib/worldEconomy';
 
@@ -30,6 +30,7 @@ import { WORLD_PLOTS as PLOTS } from '../../lib/worldEconomy';
 const TOWN_BOARD = require('../../../assets/world/quest-champ-town-board-v2.jpg');
 
 const ORIGINAL_BUILDINGS = {
+  utility: require('../../../assets/world/kaykit/building_H.png'),
   home: require('../../../assets/world/original-buildings/home.png'),
   park: require('../../../assets/world/original-buildings/park.png'),
   bakery: require('../../../assets/world/original-buildings/bakery.png'),
@@ -69,6 +70,7 @@ function WorldItemSprite({ placement, x, y }: { placement: WorldPlacement; x: nu
   const position = { left: `${((x - halfWidth) / MAP_WIDTH) * 100}%`, top: `${((y - rise) / MAP_HEIGHT) * 100}%` } as const;
   return <View pointerEvents="none" style={[styles.worldSprite, isTopLandmark && styles.worldSpriteTop, position]}>
     <SpriteImage source={ORIGINAL_BUILDINGS[type as MainBuilding | 'park']} style={[styles.buildingSprite, level === 2 && styles.buildingLevelTwo, level >= 3 && styles.buildingLevelThree]} />
+    {type === 'utility' && <Text style={{position: 'absolute', alignSelf: 'center', bottom: '25%', backgroundColor: '#FFF3D6', borderRadius: 8}}>⚡</Text>}
     {level > 1 && <View style={styles.levelSparkles}><Sparkles size={level >= 3 ? 18 : 15} color="#FFF7AD" fill="#FFE56C" /></View>}
     <View style={[styles.levelFlag, { backgroundColor: WORLD_BUILDINGS[type].color }]}><Text style={styles.levelFlagText}>{level}</Text></View>
   </View>;
@@ -127,6 +129,8 @@ export default function MyWorldScreen() {
   const [day, setDay] = useState(localDateKey());
   useEffect(() => { const timer = setInterval(() => setDay(localDateKey()), 15000); return () => clearInterval(timer); }, []);
   const market = world.market;
+  const settled = market.payday === day;
+  const receipt = settled && market.receipt ? market.receipt : householdPay(world.placements);
   const served = market.orderDay === day ? market.served : 0;
   const order = customerOrder(ownerKey, day, served);
   const cap = app.dailyEarnings.date === day ? app.dailyEarnings.coins : 0;
@@ -223,6 +227,17 @@ export default function MyWorldScreen() {
       <Animated.View pointerEvents="none" style={[styles.worldHero, { width: heroWidth, height: heroHeight, transform: heroPosition.getTranslateTransform() }]}><AnimatedQuestHero id={app.currentAvatar} motion={heroMotion} style={{ width: heroWidth, height: heroHeight }} /></Animated.View>
     </View>
     <View style={styles.instructionRow}><Sparkles size={18} color="#3270EB" /><Text accessibilityLiveRegion="polite" style={styles.instruction}>{message}</Text></View>
+    {ready && (currentBuilding?.type === 'utility' || currentBuilding?.type === 'home' || !currentBuilding) && <View style={styles.market}>
+      {currentBuilding?.type === 'utility' ? <>
+        <Text style={styles.sectionTitle}>{t('town_utility')}</Text>
+        <Text style={styles.dailyLabel}>{t('town_utility_till', { amount: formatNumber(market.till) })}</Text>
+        {market.till > 0 && <Pressable accessibilityRole="button" style={styles.exchange} onPress={() => world.trade(ownerKey, day, 'utility')}><Text>{t('town_collect')}</Text></Pressable>}
+      </> : <>
+        <Text style={styles.sectionTitle}>{t('town_payday')}</Text>
+        <Text>{t('town_receipt', { income: formatNumber(receipt.income), bill: formatNumber(receipt.bill) })}</Text>
+        {settled ? <Text accessibilityLiveRegion="polite">{t('town_paid')}</Text> : <Pressable accessibilityRole="button" style={styles.exchange} onPress={() => world.trade(ownerKey, day, 'payday')}><Text>{t('town_keep', { amount: formatNumber(receipt.income - receipt.bill) })}</Text></Pressable>}
+      </>}
+    </View>}
     {ready && <View style={styles.market}>
       <Text style={styles.sectionTitle}>{t('town_stall')}</Text>
       <Text style={styles.dailyLabel} accessibilityLiveRegion="polite">{t('town_till', { amount: formatNumber(market.coins) })}</Text>
