@@ -1,4 +1,6 @@
 {
+  "town_drop_title": "📦 A parcel for your town",
+  "town_drop_body": "Open My World to find it.",
   "town_utility": "Power company",
   "town_utility_till": "Power payments: {{amount}} 🪙",
   "town_collect": "Collect payments",

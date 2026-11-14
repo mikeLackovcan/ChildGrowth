@@ -65,6 +65,13 @@ for (const language of ['en', 'cs', 'es', 'de']) {
     assert.equal(await f.testQuestReminder(), 'scheduled');
     assert.equal(f.scheduled[3].content.body, f.dictionary.notification_test_body);
     assert.equal(f.scheduled[3].trigger.seconds, 5);
+    assert.equal(await f.notifyTownParcel('child-a', '2030-01-01', () => false), false);
+    assert.equal(await f.notifyTownParcel('child-a', '2030-01-01', () => true), true);
+    const parcel = f.scheduled[4];
+    assert.equal(parcel.content.title, f.dictionary.town_drop_title);
+    assert.equal(parcel.content.body, f.dictionary.town_drop_body);
+    assert.deepEqual(parcel.content.data, { kind: 'town-parcel', owner: 'child-a', day: '2030-01-01' });
+    assert.equal(parcel.trigger.channelId, 'quest-notifications');
   });
 }
 test('web and denied permission never report a test notification as scheduled', async () => {

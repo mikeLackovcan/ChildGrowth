@@ -1,4 +1,6 @@
 {
+  "town_drop_title": "📦 Un paquete para tu pueblo",
+  "town_drop_body": "Abre Mi mundo para encontrarlo.",
   "town_utility": "Compañía eléctrica",
   "town_utility_till": "Pagos de luz: {{amount}} 🪙",
   "town_collect": "Cobrar pagos",

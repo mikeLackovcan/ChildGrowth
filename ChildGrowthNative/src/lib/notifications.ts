@@ -182,8 +182,32 @@ export async function cancelQuestNotification(identifier?: string): Promise<void
   if (Notifications) await Notifications.cancelScheduledNotificationAsync(identifier).catch(() => undefined);
 }
 
+export async function notifyTownParcel(owner: string, day: string, stillEligible: () => boolean) {
+  const native = await getNotifications();
+  if (!native || (await native.getPermissionsAsync()).status !== 'granted') return false;
+  await configureNotifications();
+  if (!stillEligible() || day !== localDateKey()) return false;
+  await native.scheduleNotificationAsync({
+    identifier: 'town-parcel',
+    content: {
+      title: i18n.t('town_drop_title'),
+      body: i18n.t('town_drop_body'),
+      data: { kind: 'town-parcel', owner, day },
+      sound: 'habi_reminder.wav',
+    },
+    trigger: Platform.OS === 'android' ? { channelId: NOTIFICATION_CHANNEL_ID } : null,
+  });
+  return true;
+}
+
+export async function dismissTownParcel() {
+  const native = await getNotifications();
+  await native?.dismissNotificationAsync('town-parcel').catch(() => undefined);
+}
+
 export async function registerQuestNotificationActions(
   onAction: (action: string, taskId: string, questDate?: string) => void | Promise<void>,
+  onParcel?: (owner: string, day: string) => void,
 ): Promise<() => void> {
   const Notifications = await getNotifications();
   if (!Notifications) return () => undefined;
@@ -192,7 +216,15 @@ export async function registerQuestNotificationActions(
   const handle = async (response: import('expo-notifications').NotificationResponse) => {
     const taskId = String(response.notification.request.content.data?.taskId || '');
     const key = `${response.notification.request.identifier}:${response.notification.date}:${response.actionIdentifier}`;
-    if (!taskId || seen.has(key)) return;
+    const data = response.notification.request.content.data;
+    if (seen.has(key)) return;
+    if (data?.kind === 'town-parcel') {
+      seen.add(key);
+      if (typeof data.owner === 'string' && typeof data.day === 'string') onParcel?.(data.owner, data.day);
+      await Notifications.clearLastNotificationResponseAsync();
+      return;
+    }
+    if (!taskId) return;
     seen.add(key);
     const date = response.notification.request.content.data?.questDate;
     await onAction(response.actionIdentifier, taskId, typeof date === 'string' ? date : undefined);

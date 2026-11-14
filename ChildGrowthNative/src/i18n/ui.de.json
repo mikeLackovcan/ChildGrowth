@@ -1,4 +1,6 @@
 {
+  "town_drop_title": "📦 Ein Paket für deine Stadt",
+  "town_drop_body": "Öffne Meine Welt und finde es.",
   "town_utility": "Stromwerk",
   "town_utility_till": "Stromkasse: {{amount}} 🪙",
   "town_collect": "Kasse leeren",

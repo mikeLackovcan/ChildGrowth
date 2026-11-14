@@ -1,4 +1,6 @@
 {
+  "town_drop_title": "📦 Balíček pro tvé město",
+  "town_drop_body": "Najdeš ho v části Můj svět.",
   "town_utility": "Elektrárna",
   "town_utility_till": "Platby za proud: {{amount}} 🪙",
   "town_collect": "Vyzvednout platby",
