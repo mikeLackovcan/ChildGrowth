@@ -4,7 +4,7 @@ import { auth } from '../lib/firebase';
 import { loadOwnCloudData, saveOwnCloudData } from '../lib/familyCloud';
 import { useAppStore } from './useAppStore';
 import {
-  canPlaceBuilding, householdPay,
+  canPlaceBuilding, householdPay, WORLD_PLOTS, MEADOW_PLOTS, MEADOW_COST,
   WORLD_BUILDINGS,
   type WorldBuildingType,
   type WorldPlacement,
@@ -13,8 +13,8 @@ import {
 import { dailyParcel, customerOrder } from '../lib/townMarket';
 import { localDateKey } from '../lib/questSchedule';
 
-type Market = { payday: string; till: number; receipt: { income: number; bill: number } | null; coins: number; power: number; parcelDay: string; parcelCoins: number; orderDay: string; served: number };
-const freshMarket = (): Market => ({ payday: '', till: 0, receipt: null, coins: 0, power: 0, parcelDay: '', parcelCoins: 0, orderDay: '', served: 0 });
+type Market = { loaf: boolean; meadow: boolean; payday: string; till: number; receipt: { income: number; bill: number } | null; coins: number; power: number; parcelDay: string; parcelCoins: number; orderDay: string; served: number };
+const freshMarket = (): Market => ({ loaf: false, meadow: false, payday: '', till: 0, receipt: null, coins: 0, power: 0, parcelDay: '', parcelCoins: 0, orderDay: '', served: 0 });
 type SavedWorld = {
   market: Market;
   spentPower: number;
@@ -87,7 +87,20 @@ export const useWorldStore = create<WorldStore>((set, get) => {
       const { ownerKey, hydrated, market } = get();
       if (!hydrated || ownerKey !== owner || day !== localDateKey()) return false;
       const next = { ...market };
-      if (action === 'payday') {
+      const owns = (type: WorldBuildingType) => get().placements.some(item => item.type === type);
+      if (action === 'bake') {
+        if (next.loaf || !owns('bakery')) return false;
+        next.loaf = true;
+      } else if (action === 'sellBread' || action === 'breakfast') {
+        const breakfast = action === 'breakfast';
+        if (!next.loaf || !owns(breakfast ? 'cafe' : 'bakery')) return false;
+        next.loaf = false;
+        next.coins += breakfast ? 10 : 6;
+      } else if (action === 'openMeadow') {
+        if (next.meadow || next.coins < MEADOW_COST) return false;
+        next.coins -= MEADOW_COST;
+        next.meadow = true;
+      } else if (action === 'payday') {
         if (day <= market.payday) return false;
         const { income, bill, local } = householdPay(get().placements);
         if (!income) return false;
@@ -116,6 +129,8 @@ export const useWorldStore = create<WorldStore>((set, get) => {
       return true;
     },
     placeBuilding: (plotId, type, availablePower) => {
+      const plots = get().market.meadow ? [...WORLD_PLOTS, ...MEADOW_PLOTS] : WORLD_PLOTS;
+      if (!get().hydrated || !plots.some(plot => plot.id === plotId)) return false;
       if (!canPlaceBuilding(get().placements, plotId, type, availablePower)) return false;
       set(state => ({
         spentPower: state.spentPower + WORLD_BUILDINGS[type].cost,

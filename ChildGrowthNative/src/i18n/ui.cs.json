@@ -1,4 +1,13 @@
 {
+  "town_bake": "🍞 Upéct chleba",
+  "town_sell_bread": "Prodat chleba · 6 🪙",
+  "town_basket": "Chleba je v košíku.",
+  "town_sold_bread": "Prodáno! +6 🪙",
+  "town_cafe_hint": "S chlebem klepni na kavárnu a podej snídani.",
+  "town_served": "Snídaně je na stole! +10 🪙",
+  "town_bridge": "🌉 Otevřít louku · 6 pozemků · {{amount}}/60 🪙",
+  "town_visit": "🌿 Na louku",
+  "town_return": "🏠 Zpět do města",
   "town_drop_title": "📦 Balíček pro tvé město",
   "town_drop_body": "Najdeš ho v části Můj svět.",
   "town_utility": "Elektrárna",

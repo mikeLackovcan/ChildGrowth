@@ -11,6 +11,10 @@ export const WORLD_PLOTS = [
   { id: 'south', x: 202, y: 404 }, { id: 'south-east', x: 286, y: 371 },
 ] as const;
 
+export const MEADOW_COST = 60;
+export const MEADOW_PLOTS = WORLD_PLOTS.filter((_, i) => [0, 1, 2, 3, 6, 8].includes(i))
+  .map(plot => ({ ...plot, id: 'meadow-' + plot.id }));
+
 export type WorldBuildingType =
   | 'home'
   | 'park'

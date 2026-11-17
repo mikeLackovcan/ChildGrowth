@@ -1,4 +1,13 @@
 {
+  "town_bake": "🍞 Bake a loaf",
+  "town_sell_bread": "Sell loaf · 6 🪙",
+  "town_basket": "Bread is in your basket.",
+  "town_sold_bread": "Loaf sold! +6 🪙",
+  "town_cafe_hint": "Tap a café with bread to serve breakfast.",
+  "town_served": "Breakfast served! +10 🪙",
+  "town_bridge": "🌉 Open Meadow · 6 plots · {{amount}}/60 🪙",
+  "town_visit": "🌿 Visit Meadow",
+  "town_return": "🏠 Back to town",
   "town_drop_title": "📦 A parcel for your town",
   "town_drop_body": "Open My World to find it.",
   "town_utility": "Power company",

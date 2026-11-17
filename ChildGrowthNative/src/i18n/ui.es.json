@@ -1,4 +1,13 @@
 {
+  "town_bake": "🍞 Hornear pan",
+  "town_sell_bread": "Vender pan · 6 🪙",
+  "town_basket": "El pan está en tu cesta.",
+  "town_sold_bread": "¡Pan vendido! +6 🪙",
+  "town_cafe_hint": "Lleva el pan y toca la cafetería para servir el desayuno.",
+  "town_served": "¡Desayuno servido! +10 🪙",
+  "town_bridge": "🌉 Abrir la pradera · 6 parcelas · {{amount}}/60 🪙",
+  "town_visit": "🌿 Ir a la pradera",
+  "town_return": "🏠 Volver al pueblo",
   "town_drop_title": "📦 Un paquete para tu pueblo",
   "town_drop_body": "Abre Mi mundo para encontrarlo.",
   "town_utility": "Compañía eléctrica",

@@ -1,4 +1,13 @@
 {
+  "town_bake": "🍞 Brot backen",
+  "town_sell_bread": "Brot verkaufen · 6 🪙",
+  "town_basket": "Das Brot ist im Korb.",
+  "town_sold_bread": "Brot verkauft! +6 🪙",
+  "town_cafe_hint": "Tippe mit Brot im Korb auf ein Café und serviere Frühstück.",
+  "town_served": "Frühstück serviert! +10 🪙",
+  "town_bridge": "🌉 Wiese öffnen · 6 Bauplätze · {{amount}}/60 🪙",
+  "town_visit": "🌿 Zur Wiese",
+  "town_return": "🏠 Zurück zur Stadt",
   "town_drop_title": "📦 Ein Paket für deine Stadt",
   "town_drop_body": "Öffne Meine Welt und finde es.",
   "town_utility": "Stromwerk",

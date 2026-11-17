@@ -73,6 +73,8 @@ Do not remove or silently change these features during redesigns:
 
 ### My World
 
+- A bakery bakes one loaf into a persistent basket. Sell it for 6 Town Coins or tap a café to serve breakfast for 10. Spending 60 Town Coins opens Meadow with six additional permanent plots.
+
 - With device notifications allowed, the first quest earnings of the day unlock a single localized town parcel notice. Tapping today’s notice opens the child’s map. Opening the parcel clears the notice.
 
 - Household payday: settle once per local day for all homes together. Each earns 6 Town Coins and spends 2 on electricity. An owned power company receives those payments in a shared collectible till; otherwise they leave town. No missed-day bills or debt.

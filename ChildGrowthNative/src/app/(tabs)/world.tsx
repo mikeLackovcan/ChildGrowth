@@ -25,7 +25,7 @@ const parcelSpots = [{ left: '15%', top: '38%' }, { left: '72%', top: '17%' }, {
 
 const MAP_WIDTH = 400;
 const MAP_HEIGHT = 560;
-import { WORLD_PLOTS as PLOTS } from '../../lib/worldEconomy';
+import { WORLD_PLOTS, MEADOW_PLOTS, MEADOW_COST } from '../../lib/worldEconomy';
 
 const TOWN_BOARD = require('../../../assets/world/quest-champ-town-board-v2.jpg');
 
@@ -129,6 +129,9 @@ export default function MyWorldScreen() {
   const [day, setDay] = useState(localDateKey());
   useEffect(() => { const timer = setInterval(() => setDay(localDateKey()), 15000); return () => clearInterval(timer); }, []);
   const market = world.market;
+  const [visitingMeadow, setVisitingMeadow] = useState(false);
+  const inMeadow = market.meadow && visitingMeadow;
+  const plots = inMeadow ? MEADOW_PLOTS : WORLD_PLOTS;
   const settled = market.payday === day;
   const receipt = settled && market.receipt ? market.receipt : householdPay(world.placements);
   const served = market.orderDay === day ? market.served : 0;
@@ -151,7 +154,7 @@ export default function MyWorldScreen() {
   const itemName = (type: WorldBuildingType) => t(WORLD_BUILDINGS[type].nameKey);
   const ready = world.hydrated && world.ownerKey === ownerKey;
   useEffect(() => {
-    setSelectedType(null); setSelectedPlot(null); setHeroMotion('idle'); heroPosition.stopAnimation();
+    setVisitingMeadow(false); setSelectedType(null); setSelectedPlot(null); setHeroMotion('idle'); heroPosition.stopAnimation();
     if (celebrationTimer.current) clearTimeout(celebrationTimer.current);
   }, [ownerKey, heroPosition]);
   useEffect(() => () => {
@@ -166,7 +169,7 @@ export default function MyWorldScreen() {
   };
 
   const runHeroTo = (plotId: string) => {
-    const plot = PLOTS.find(item => item.id === plotId) || PLOTS[0];
+    const plot = plots.find(item => item.id === plotId) || plots[0];
     const x = (plot.x / MAP_WIDTH) * canvasSize.width - 35;
     const y = (plot.y / MAP_HEIGHT) * canvasSize.height - 61;
     heroPosition.stopAnimation();
@@ -190,7 +193,7 @@ export default function MyWorldScreen() {
   const drop = (type: WorldBuildingType, pageX: number, pageY: number) => canvasRef.current?.measureInWindow((left, top, width, height) => {
     if (!width || !height || !ready || useWorldStore.getState().ownerKey !== ownerKey) return;
     const x = ((pageX - left) / width) * MAP_WIDTH; const y = ((pageY - top) / height) * MAP_HEIGHT;
-    const target = worldDropTarget(x, y, useWorldStore.getState().placements);
+    const target = worldDropTarget(x, y, useWorldStore.getState().placements, plots);
     if (!target) { setMessage(t('world_drop_hint')); return; }
     place(target, type);
   });
@@ -198,6 +201,11 @@ export default function MyWorldScreen() {
     const existing = world.placements.find(item => item.plotId === plotId);
     if (!existing && selectedType) { place(plotId, selectedType); return; }
     setSelectedPlot(plotId);
+    if (existing?.type === 'cafe' && market.loaf && world.trade(ownerKey, day, 'breakfast')) {
+      runHeroTo(plotId);
+      setMessage(t('town_served'));
+      return;
+    }
     setMessage(existing ? t('world_item_level', { item: itemName(existing.type), level: existing.level }) : t('world_choose_below'));
   };
   const upgrade = () => {
@@ -221,12 +229,32 @@ export default function MyWorldScreen() {
     <View style={styles.dailyRow}><Text style={styles.dailyLabel}>{t('world_today')}</Text><View style={styles.progressTrack} accessibilityRole="progressbar" accessibilityLabel={t('world_today')} accessibilityValue={{ min: 0, max: 10000, now: earnedToday }}><View style={[styles.progressFill, { width: `${Math.min(100, Math.max(0, earnedToday / 100))}%` }]} /></View><Text style={styles.dailyAmount}>+{formatNumber(earnedToday)} ⚡</Text></View>
     <View ref={canvasRef} collapsable={false} style={styles.canvas} onLayout={onCanvasLayout}>
       <TownBase />
-      {PLOTS.map(plot => { const placement = world.placements.find(item => item.plotId === plot.id); return placement ? <WorldItemSprite key={plot.id} placement={placement} x={plot.x} y={plot.y} /> : <EmptyPlot key={plot.id} x={plot.x} y={plot.y} active={Boolean(selectedType) || selectedPlot === plot.id} />; })}
-      {PLOTS.map((plot, index) => { const placement = world.placements.find(item => item.plotId === plot.id); return <Pressable key={`touch-${plot.id}`} disabled={!ready} accessibilityRole="button" accessibilityState={{ selected: selectedPlot === plot.id, disabled: !ready }} accessibilityLabel={placement ? t('world_item_level', { item: itemName(placement.type), level: placement.level }) : t('world_plot_number', { number: index + 1 })} onPress={() => pressPlot(plot.id)} style={[styles.plotTouch, selectedPlot === plot.id && styles.plotTouchSelected, { left: `${((plot.x - 38) / MAP_WIDTH) * 100}%`, top: `${((plot.y - 42) / MAP_HEIGHT) * 100}%` }]} />; })}
-      {ready && !selectedType && cap > 0 && market.parcelDay < day && <Pressable accessibilityRole="button" accessibilityLabel={t('town_parcel')} onPress={() => world.trade(ownerKey, day, 'parcel')} style={[styles.parcel, parcelSpots[parcel.spot]]}><Text style={{fontSize: 25}}>📦</Text></Pressable>}
-      <Animated.View pointerEvents="none" style={[styles.worldHero, { width: heroWidth, height: heroHeight, transform: heroPosition.getTranslateTransform() }]}><AnimatedQuestHero id={app.currentAvatar} motion={heroMotion} style={{ width: heroWidth, height: heroHeight }} /></Animated.View>
+      {inMeadow && <View pointerEvents="none" style={[StyleSheet.absoluteFill, {backgroundColor: 'rgba(119,204,109,0.18)'}]} />}
+      {plots.map(plot => { const placement = world.placements.find(item => item.plotId === plot.id); return placement ? <WorldItemSprite key={plot.id} placement={placement} x={plot.x} y={plot.y} /> : <EmptyPlot key={plot.id} x={plot.x} y={plot.y} active={Boolean(selectedType) || selectedPlot === plot.id} />; })}
+      {plots.map((plot, index) => { const placement = world.placements.find(item => item.plotId === plot.id); return <Pressable key={`touch-${plot.id}`} disabled={!ready} accessibilityRole="button" accessibilityState={{ selected: selectedPlot === plot.id, disabled: !ready }} accessibilityLabel={placement ? t('world_item_level', { item: itemName(placement.type), level: placement.level }) : t('world_plot_number', { number: index + 1 })} onPress={() => pressPlot(plot.id)} style={[styles.plotTouch, selectedPlot === plot.id && styles.plotTouchSelected, { left: `${((plot.x - 38) / MAP_WIDTH) * 100}%`, top: `${((plot.y - 42) / MAP_HEIGHT) * 100}%` }]} />; })}
+      {ready && !inMeadow && !selectedType && cap > 0 && market.parcelDay < day && <Pressable accessibilityRole="button" accessibilityLabel={t('town_parcel')} onPress={() => world.trade(ownerKey, day, 'parcel')} style={[styles.parcel, parcelSpots[parcel.spot]]}><Text style={{fontSize: 25}}>📦</Text></Pressable>}
+      <Animated.View pointerEvents="none" style={[styles.worldHero, { width: heroWidth, height: heroHeight, transform: heroPosition.getTranslateTransform() }]}>{market.loaf && <Text style={{position:'absolute',right:0,bottom:5,zIndex:1,fontSize:22}}>🧺</Text>}<AnimatedQuestHero id={app.currentAvatar} motion={heroMotion} style={{ width: heroWidth, height: heroHeight }} /></Animated.View>
     </View>
     <View style={styles.instructionRow}><Sparkles size={18} color="#3270EB" /><Text accessibilityLiveRegion="polite" style={styles.instruction}>{message}</Text></View>
+    {ready && (currentBuilding?.type === 'bakery' || currentBuilding?.type === 'cafe') && <View style={styles.market}>
+      <Text style={styles.sectionTitle}>{itemName(currentBuilding.type)}</Text>
+      {currentBuilding.type === 'bakery' ? <>
+        <Pressable accessibilityRole="button" style={styles.exchange} onPress={() => {
+          const action = market.loaf ? 'sellBread' : 'bake';
+          if (world.trade(ownerKey, day, action)) {
+            runHeroTo(currentBuilding.plotId);
+            setMessage(t(action === 'bake' ? 'town_basket' : 'town_sold_bread'));
+          }
+        }}><Text>{t(market.loaf ? 'town_sell_bread' : 'town_bake')}</Text></Pressable>
+        {market.loaf && <Text>{t('town_cafe_hint')}</Text>}
+      </> : <Text>{t('town_cafe_hint')}</Text>}
+    </View>}
+    {ready && <Pressable accessibilityRole="button" disabled={!market.meadow && market.coins < MEADOW_COST}
+      style={[styles.exchange, {width:'100%',maxWidth:600}]} onPress={() => {
+        if (!market.meadow && !world.trade(ownerKey, day, 'openMeadow')) return;
+        setVisitingMeadow(!inMeadow); setSelectedPlot(null); setSelectedType(null);
+        setMessage(t('world_drag_hint'));
+      }}><Text>{market.meadow ? t(inMeadow ? 'town_return' : 'town_visit') : t('town_bridge', {amount:formatNumber(Math.min(market.coins, MEADOW_COST))})}</Text></Pressable>}
     {ready && (currentBuilding?.type === 'utility' || currentBuilding?.type === 'home' || !currentBuilding) && <View style={styles.market}>
       {currentBuilding?.type === 'utility' ? <>
         <Text style={styles.sectionTitle}>{t('town_utility')}</Text>
