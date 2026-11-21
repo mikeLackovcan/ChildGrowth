@@ -1,4 +1,12 @@
 {
+  "town_farm": "Bauernhof",
+  "town_mill": "Mühle",
+  "town_harvest": "🌾 Weizen ernten",
+  "town_harvested": "Der Weizen ist bereit für die Mühle.",
+  "town_grind": "🛞 Mehl mahlen",
+  "town_flour_ready": "Das Mehl ist bereit für die Bäckerei.",
+  "town_bakery_hint": "Ernte Weizen und mahle ihn in der Mühle.",
+  "town_inventory": "Hofvorräte",
   "town_bake": "🍞 Brot backen",
   "town_sell_bread": "Brot verkaufen · 6 🪙",
   "town_basket": "Das Brot ist im Korb.",

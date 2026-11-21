@@ -34,6 +34,8 @@ const ORIGINAL_BUILDINGS = {
   home: require('../../../assets/world/original-buildings/home.png'),
   park: require('../../../assets/world/original-buildings/park.png'),
   bakery: require('../../../assets/world/original-buildings/bakery.png'),
+  farm: require('../../../assets/world/kaykit/building_F.png'),
+  mill: require('../../../assets/world/kaykit/building_G.png'),
   school: require('../../../assets/world/original-buildings/school.png'),
   library: require('../../../assets/world/original-buildings/library.png'),
   clubhouse: require('../../../assets/world/original-buildings/clubhouse.png'),
@@ -71,6 +73,8 @@ function WorldItemSprite({ placement, x, y }: { placement: WorldPlacement; x: nu
   return <View pointerEvents="none" style={[styles.worldSprite, isTopLandmark && styles.worldSpriteTop, position]}>
     <SpriteImage source={ORIGINAL_BUILDINGS[type as MainBuilding | 'park']} style={[styles.buildingSprite, level === 2 && styles.buildingLevelTwo, level >= 3 && styles.buildingLevelThree]} />
     {type === 'utility' && <Text style={{position: 'absolute', alignSelf: 'center', bottom: '25%', backgroundColor: '#FFF3D6', borderRadius: 8}}>⚡</Text>}
+    {type === 'farm' && <Text style={styles.buildingBadge}>🌾</Text>}
+    {type === 'mill' && <Text style={styles.buildingBadge}>🛞</Text>}
     {level > 1 && <View style={styles.levelSparkles}><Sparkles size={level >= 3 ? 18 : 15} color="#FFF7AD" fill="#FFE56C" /></View>}
     <View style={[styles.levelFlag, { backgroundColor: WORLD_BUILDINGS[type].color }]}><Text style={styles.levelFlagText}>{level}</Text></View>
   </View>;
@@ -232,13 +236,18 @@ export default function MyWorldScreen() {
       {inMeadow && <View pointerEvents="none" style={[StyleSheet.absoluteFill, {backgroundColor: 'rgba(119,204,109,0.18)'}]} />}
       {plots.map(plot => { const placement = world.placements.find(item => item.plotId === plot.id); return placement ? <WorldItemSprite key={plot.id} placement={placement} x={plot.x} y={plot.y} /> : <EmptyPlot key={plot.id} x={plot.x} y={plot.y} active={Boolean(selectedType) || selectedPlot === plot.id} />; })}
       {plots.map((plot, index) => { const placement = world.placements.find(item => item.plotId === plot.id); return <Pressable key={`touch-${plot.id}`} disabled={!ready} accessibilityRole="button" accessibilityState={{ selected: selectedPlot === plot.id, disabled: !ready }} accessibilityLabel={placement ? t('world_item_level', { item: itemName(placement.type), level: placement.level }) : t('world_plot_number', { number: index + 1 })} onPress={() => pressPlot(plot.id)} style={[styles.plotTouch, selectedPlot === plot.id && styles.plotTouchSelected, { left: `${((plot.x - 38) / MAP_WIDTH) * 100}%`, top: `${((plot.y - 42) / MAP_HEIGHT) * 100}%` }]} />; })}
+      {ready && !inMeadow && world.placements.some(item => item.type === 'cafe') && <View pointerEvents="none" style={styles.cafeGuest}><Text style={styles.guestFace}>🧒</Text><Text style={styles.guestBubble}>{market.loaf ? '🍞' : '…'}</Text></View>}
       {ready && !inMeadow && !selectedType && cap > 0 && market.parcelDay < day && <Pressable accessibilityRole="button" accessibilityLabel={t('town_parcel')} onPress={() => world.trade(ownerKey, day, 'parcel')} style={[styles.parcel, parcelSpots[parcel.spot]]}><Text style={{fontSize: 25}}>📦</Text></Pressable>}
       <Animated.View pointerEvents="none" style={[styles.worldHero, { width: heroWidth, height: heroHeight, transform: heroPosition.getTranslateTransform() }]}>{market.loaf && <Text style={{position:'absolute',right:0,bottom:5,zIndex:1,fontSize:22}}>🧺</Text>}<AnimatedQuestHero id={app.currentAvatar} motion={heroMotion} style={{ width: heroWidth, height: heroHeight }} /></Animated.View>
     </View>
     <View style={styles.instructionRow}><Sparkles size={18} color="#3270EB" /><Text accessibilityLiveRegion="polite" style={styles.instruction}>{message}</Text></View>
-    {ready && (currentBuilding?.type === 'bakery' || currentBuilding?.type === 'cafe') && <View style={styles.market}>
+    {ready && (currentBuilding?.type === 'farm' || currentBuilding?.type === 'mill' || currentBuilding?.type === 'bakery' || currentBuilding?.type === 'cafe') && <View style={styles.market}>
       <Text style={styles.sectionTitle}>{itemName(currentBuilding.type)}</Text>
-      {currentBuilding.type === 'bakery' ? <>
+      {currentBuilding.type === 'farm' ? <Pressable accessibilityRole="button" disabled={market.wheat} style={[styles.exchange, market.wheat && styles.exchangeDone]} onPress={() => {
+        if (world.trade(ownerKey, day, 'harvest')) { runHeroTo(currentBuilding.plotId); setMessage(t('town_harvested')); }
+      }}><Text>{t(market.wheat ? 'town_harvested' : 'town_harvest')}</Text></Pressable> : currentBuilding.type === 'mill' ? <Pressable accessibilityRole="button" disabled={!market.wheat || market.flour} style={[styles.exchange, (!market.wheat || market.flour) && styles.exchangeDone]} onPress={() => {
+        if (world.trade(ownerKey, day, 'mill')) { runHeroTo(currentBuilding.plotId); setMessage(t('town_flour_ready')); }
+      }}><Text>{t(market.flour ? 'town_flour_ready' : 'town_grind')}</Text></Pressable> : currentBuilding.type === 'bakery' ? <>
         <Pressable accessibilityRole="button" style={styles.exchange} onPress={() => {
           const action = market.loaf ? 'sellBread' : 'bake';
           if (world.trade(ownerKey, day, action)) {
@@ -247,6 +256,7 @@ export default function MyWorldScreen() {
           }
         }}><Text>{t(market.loaf ? 'town_sell_bread' : 'town_bake')}</Text></Pressable>
         {market.loaf && <Text>{t('town_cafe_hint')}</Text>}
+        {!market.flour && !market.loaf && <Text>{t('town_bakery_hint')}</Text>}
       </> : <Text>{t('town_cafe_hint')}</Text>}
     </View>}
     {ready && <Pressable accessibilityRole="button" disabled={!market.meadow && market.coins < MEADOW_COST}
@@ -269,6 +279,7 @@ export default function MyWorldScreen() {
     {ready && <View style={styles.market}>
       <Text style={styles.sectionTitle}>{t('town_stall')}</Text>
       <Text style={styles.dailyLabel} accessibilityLiveRegion="polite">{t('town_till', { amount: formatNumber(market.coins) })}</Text>
+      {(market.wheat || market.flour || market.loaf) && <View style={styles.inventory} accessibilityLabel={t('town_inventory')}><Text>{market.wheat ? '🌾' : '·'}</Text><Text style={styles.inventoryArrow}>→</Text><Text>{market.flour ? '🥣' : '·'}</Text><Text style={styles.inventoryArrow}>→</Text><Text>{market.loaf ? '🍞' : '·'}</Text></View>}
       {served < 3 ? <>
         <Text style={[styles.upgradeTitle, { color: '#183451' }]}>{t('town_order', { item: pictures[order] + ' ' + t('town_' + order) })}</Text>
         <View style={styles.goods}>{goods.map(item => <Pressable key={item} accessibilityRole="button" accessibilityLabel={t('town_' + item)} style={styles.good} onPress={() => setWrong(!world.trade(ownerKey, day, item))}><Text style={{fontSize: 27}}>{pictures[item]}</Text></Pressable>)}</View>
@@ -291,7 +302,14 @@ const styles = StyleSheet.create({
   goods: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
   good: { minWidth: 56, minHeight: 52, borderRadius: 14, backgroundColor: '#DCECF9', alignItems: 'center', justifyContent: 'center' },
   exchange: { minHeight: 48, padding: 10, borderRadius: 12, backgroundColor: '#D9F3CB', justifyContent: 'center' },
+  exchangeDone: { backgroundColor: '#E8EEF2' },
   parcel: { position: 'absolute', zIndex: 50, width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFF5CE', alignItems: 'center', justifyContent: 'center' },
+  buildingBadge: { position: 'absolute', alignSelf: 'center', bottom: '22%', backgroundColor: 'rgba(255,255,255,0.9)', borderRadius: 9, paddingHorizontal: 3, overflow: 'hidden' },
+  cafeGuest: { position: 'absolute', zIndex: 10, right: '9%', bottom: '31%', alignItems: 'center' },
+  guestFace: { fontSize: 26, marginBottom: -7 },
+  guestBubble: { fontSize: 20, backgroundColor: '#FFFFFF', borderRadius: 14, paddingHorizontal: 5, paddingBottom: 2, shadowColor: '#193858', shadowOpacity: 0.18, shadowRadius: 5, elevation: 3 },
+  inventory: { flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', paddingHorizontal: 11, paddingVertical: 6, backgroundColor: '#FFF7E7', borderRadius: 18 },
+  inventoryArrow: { color: '#8B6A46', fontFamily: 'Nunito_800ExtraBold' },
   plotDiamondActive: { backgroundColor: 'rgba(255,243,186,0.94)', borderColor: '#3270EB', borderWidth: 3, shadowColor: '#FFFFFF', shadowOpacity: 0.9, shadowRadius: 9, elevation: 5 },
   plotDiamondIdle: { width: 18, height: 18, borderRadius: 9, backgroundColor: 'rgba(255,255,255,0.6)', borderColor: 'rgba(50,112,235,0.42)', borderWidth: 2, transform: [] },
   plotTouchSelected: { borderWidth: 3, borderColor: '#3270EB', backgroundColor: 'rgba(255,255,255,0.16)' },

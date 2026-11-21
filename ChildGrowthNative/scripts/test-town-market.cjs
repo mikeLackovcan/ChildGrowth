@@ -60,18 +60,20 @@ Module._load = original;
   const bakery = action => store.getState().trade('baker', day, action);
   assert(!bakery('bake')); assert(!bakery('openMeadow'));
   assert(!store.getState().placeBuilding('meadow-home','home',5000));
+  assert(store.getState().placeBuilding('north','farm',6000));
+  assert(store.getState().placeBuilding('north-east','mill',7000));
   assert(store.getState().placeBuilding('west','bakery',8000));
-  assert(bakery('bake')); assert(!bakery('bake')); assert(!bakery('breakfast'));
+  assert(bakery('harvest')); assert(bakery('mill')); assert(bakery('bake')); assert(!bakery('bake')); assert(!bakery('breakfast'));
   await store.getState().hydrate('other'); await store.getState().hydrate('baker');
   assert(bakery('sellBread')); assert(!bakery('sellBread'));
   assert(store.getState().placeBuilding('east','cafe',7000));
-  for(let i=0;i<6;i++) { assert(bakery('bake')); assert(bakery('breakfast')); assert(!bakery('breakfast')); }
+  for(let i=0;i<6;i++) { assert(bakery('harvest')); assert(bakery('mill')); assert(bakery('bake')); assert(bakery('breakfast')); assert(!bakery('breakfast')); }
   assert(bakery('openMeadow')); assert(!bakery('openMeadow'));
   assert.equal(store.getState().market.coins,6);
   assert(store.getState().placeBuilding('meadow-home','home',5000));
   await store.getState().hydrate('other'); await store.getState().hydrate('baker');
   assert(store.getState().market.meadow && store.getState().placements.some(p => p.plotId === 'meadow-home'));
-  console.log('PASS: bread basket, breakfast, meadow purchase and placement');
+  console.log('PASS: farm, mill, bread basket, breakfast, meadow purchase and placement');
   console.log('PASS: household settlement, local and external electricity, till persistence');
   console.log('PASS: empty and paying parcels, ceiling, odds, orders, trade, reload and owner isolation');
 })().catch(e => {console.error(e);process.exitCode=1});

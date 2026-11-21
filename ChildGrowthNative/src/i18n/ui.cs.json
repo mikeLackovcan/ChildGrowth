@@ -1,4 +1,12 @@
 {
+  "town_farm": "Farma",
+  "town_mill": "Mlýn",
+  "town_harvest": "🌾 Sklidit pšenici",
+  "town_harvested": "Pšenice je připravená do mlýna.",
+  "town_grind": "🛞 Umlet mouku",
+  "town_flour_ready": "Mouka je připravená do pekárny.",
+  "town_bakery_hint": "Sklidit pšenici, pak ve mlýně umlet mouku.",
+  "town_inventory": "Suroviny z farmy",
   "town_bake": "🍞 Upéct chleba",
   "town_sell_bread": "Prodat chleba · 6 🪙",
   "town_basket": "Chleba je v košíku.",

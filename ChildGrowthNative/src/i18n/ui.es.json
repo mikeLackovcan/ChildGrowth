@@ -1,4 +1,12 @@
 {
+  "town_farm": "Granja",
+  "town_mill": "Molino",
+  "town_harvest": "🌾 Cosechar trigo",
+  "town_harvested": "El trigo está listo para el molino.",
+  "town_grind": "🛞 Hacer harina",
+  "town_flour_ready": "La harina está lista para la panadería.",
+  "town_bakery_hint": "Cosecha trigo y prepara harina en el molino.",
+  "town_inventory": "Ingredientes de la granja",
   "town_bake": "🍞 Hornear pan",
   "town_sell_bread": "Vender pan · 6 🪙",
   "town_basket": "El pan está en tu cesta.",

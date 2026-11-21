@@ -13,8 +13,8 @@ import {
 import { dailyParcel, customerOrder } from '../lib/townMarket';
 import { localDateKey } from '../lib/questSchedule';
 
-type Market = { loaf: boolean; meadow: boolean; payday: string; till: number; receipt: { income: number; bill: number } | null; coins: number; power: number; parcelDay: string; parcelCoins: number; orderDay: string; served: number };
-const freshMarket = (): Market => ({ loaf: false, meadow: false, payday: '', till: 0, receipt: null, coins: 0, power: 0, parcelDay: '', parcelCoins: 0, orderDay: '', served: 0 });
+type Market = { wheat: boolean; flour: boolean; loaf: boolean; meadow: boolean; payday: string; till: number; receipt: { income: number; bill: number } | null; coins: number; power: number; parcelDay: string; parcelCoins: number; orderDay: string; served: number };
+const freshMarket = (): Market => ({ wheat: false, flour: false, loaf: false, meadow: false, payday: '', till: 0, receipt: null, coins: 0, power: 0, parcelDay: '', parcelCoins: 0, orderDay: '', served: 0 });
 type SavedWorld = {
   market: Market;
   spentPower: number;
@@ -88,8 +88,16 @@ export const useWorldStore = create<WorldStore>((set, get) => {
       if (!hydrated || ownerKey !== owner || day !== localDateKey()) return false;
       const next = { ...market };
       const owns = (type: WorldBuildingType) => get().placements.some(item => item.type === type);
-      if (action === 'bake') {
-        if (next.loaf || !owns('bakery')) return false;
+      if (action === 'harvest') {
+        if (next.wheat || !owns('farm')) return false;
+        next.wheat = true;
+      } else if (action === 'mill') {
+        if (!next.wheat || next.flour || !owns('mill')) return false;
+        next.wheat = false;
+        next.flour = true;
+      } else if (action === 'bake') {
+        if (next.loaf || !next.flour || !owns('bakery')) return false;
+        next.flour = false;
         next.loaf = true;
       } else if (action === 'sellBread' || action === 'breakfast') {
         const breakfast = action === 'breakfast';

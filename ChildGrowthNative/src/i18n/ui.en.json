@@ -1,4 +1,12 @@
 {
+  "town_farm": "Farm",
+  "town_mill": "Mill",
+  "town_harvest": "🌾 Harvest wheat",
+  "town_harvested": "Wheat is ready for the mill.",
+  "town_grind": "🛞 Make flour",
+  "town_flour_ready": "Flour is ready for the bakery.",
+  "town_bakery_hint": "Harvest wheat, then make flour at the mill.",
+  "town_inventory": "Farm ingredients",
   "town_bake": "🍞 Bake a loaf",
   "town_sell_bread": "Sell loaf · 6 🪙",
   "town_basket": "Bread is in your basket.",

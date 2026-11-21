@@ -73,7 +73,7 @@ Do not remove or silently change these features during redesigns:
 
 ### My World
 
-- A bakery bakes one loaf into a persistent basket. Sell it for 6 Town Coins or tap a café to serve breakfast for 10. Spending 60 Town Coins opens Meadow with six additional permanent plots.
+- Farm, mill, bakery and café form a visible path. Harvest wheat, mill flour, bake one loaf into a persistent basket, then sell it for 6 Town Coins or tap a café to serve breakfast for 10. Spending 60 Town Coins opens Meadow with six additional permanent plots.
 
 - With device notifications allowed, the first quest earnings of the day unlock a single localized town parcel notice. Tapping today’s notice opens the child’s map. Opening the parcel clears the notice.
 

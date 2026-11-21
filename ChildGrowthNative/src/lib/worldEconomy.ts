@@ -19,6 +19,8 @@ export type WorldBuildingType =
   | 'home'
   | 'park'
   | 'bakery'
+  | 'farm'
+  | 'mill'
   | 'school'
   | 'library'
   | 'clubhouse'
@@ -48,6 +50,8 @@ export const WORLD_BUILDINGS: Record<WorldBuildingType, {
   utility: { nameKey: 'town_utility', icon: '⚡', cost: 4500, upgradeCost: 0, maxLevel: 1, category: 'building', color: '#198B85' },
   park: { nameKey: 'world_item_park', icon: '🌳', cost: 4_000, upgradeCost: 7_000, maxLevel: 3, category: 'nature', color: '#8FCB24' },
   bakery: { nameKey: 'world_item_bakery', icon: '🥐', cost: 7_500, upgradeCost: 12_000, maxLevel: 3, category: 'building', color: '#FF806C' },
+  farm: { nameKey: 'town_farm', icon: '🌾', cost: 5_500, upgradeCost: 9_000, maxLevel: 3, category: 'building', color: '#75A843' },
+  mill: { nameKey: 'town_mill', icon: '🛞', cost: 6_500, upgradeCost: 10_000, maxLevel: 3, category: 'building', color: '#9C7A55' },
   school: { nameKey: 'world_item_school', icon: '🏫', cost: 10_000, upgradeCost: 16_000, maxLevel: 3, category: 'building', color: '#F6B83F' },
   library: { nameKey: 'world_item_library', icon: '📚', cost: 9_000, upgradeCost: 14_000, maxLevel: 3, category: 'building', color: '#8F6DE8' },
   clubhouse: { nameKey: 'world_item_clubhouse', icon: '🏰', cost: 12_000, upgradeCost: 18_000, maxLevel: 3, category: 'building', color: '#36A6A6' },
