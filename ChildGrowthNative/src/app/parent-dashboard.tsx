@@ -6,14 +6,28 @@ import { Colors } from '../constants/theme';
 import { useAppStore } from '../store/useAppStore';
 import { LogOut, UserPlus, User, Gift, CheckCircle2, Circle, CheckSquare, RotateCcw, ShoppingBag, Coins, Shield, Tag, Trash2, Plus } from 'lucide-react-native';
 import LanguageSwitcher from '../components/LanguageSwitcher';
+import { confirmAction, showMessage } from '../lib/confirm';
 import { AVAILABLE_AVATARS } from './(tabs)/shop';
 
 export default function ParentDashboardScreen() {
   const { t } = useTranslation();
   const logout = useAppStore((state) => state.logout);
+  const deleteAccount = useAppStore((state) => state.deleteAccount);
 
   const handleLogout = async () => {
     await logout();
+  };
+
+  const handleDeleteAccount = async () => {
+    const ok = await confirmAction(
+      t('delete_account_confirm', 'Permanently delete your QuestBlox account and all its data? This cannot be undone.'),
+      t('delete_account_btn', 'Delete account'),
+      true,
+    );
+    if (!ok) return;
+    const result = await deleteAccount();
+    if (result.message) showMessage(result.message);
+    if (result.success) router.replace('/');
   };
   const userEmail = useAppStore((state) => state.userEmail);
   const fullName = useAppStore((state) => state.fullName);
@@ -299,8 +313,8 @@ export default function ParentDashboardScreen() {
                     </View>
                     <TouchableOpacity 
                       style={{ backgroundColor: 'rgba(232,0,27,0.15)', borderWidth: 1, borderColor: Colors.red, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, flexDirection: 'row', alignItems: 'center', gap: 4 }}
-                      onPress={() => {
-                        if (confirm(`Remove ${activeChild.name} (@${activeChild.nickname})?`)) {
+                      onPress={async () => {
+                        if (await confirmAction(`Remove ${activeChild.name} (@${activeChild.nickname})?`, 'Remove', true)) {
                           removeChild(activeChild.id);
                         }
                       }}
@@ -466,8 +480,8 @@ export default function ParentDashboardScreen() {
 
               <TouchableOpacity 
                 style={[styles.resetDayButton, { flex: 1, marginTop: 0, backgroundColor: 'rgba(232,0,27,0.12)', borderColor: Colors.red }]} 
-                onPress={() => {
-                  if (confirm(t('delete_all_tasks_confirm', 'Are you sure you want to delete all tasks for this child?'))) {
+                onPress={async () => {
+                  if (await confirmAction(t('delete_all_tasks_confirm', 'Are you sure you want to delete all tasks for this child?'), 'Delete', true)) {
                     deleteAllTasks();
                   }
                 }}
@@ -608,6 +622,20 @@ export default function ParentDashboardScreen() {
               <Text style={styles.saveButtonText}>{t('save_prizes')}</Text>
             </TouchableOpacity>
           </View>
+        </View>
+
+        {/* Account deletion (required by the App Store for apps with sign-up) */}
+        <View style={styles.section}>
+          <TouchableOpacity
+            onPress={handleDeleteAccount}
+            accessibilityRole="button"
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 14, borderWidth: 1, borderColor: Colors.red }}
+          >
+            <Trash2 size={16} color={Colors.red} />
+            <Text style={{ fontFamily: 'Nunito_800ExtraBold', color: Colors.red, fontSize: 13 }}>
+              {t('delete_account_btn', 'Delete account')}
+            </Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </SafeAreaView>

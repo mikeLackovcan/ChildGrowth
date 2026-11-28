@@ -2,8 +2,9 @@ import { normalizeBrandState, normalizeAvatarId } from '../lib/brandMigration';
 // App global state store
 import { create } from 'zustand';
 import { auth, db } from '../lib/firebase';
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithCredential, GoogleAuthProvider, signOut, sendSignInLinkToEmail, sendPasswordResetEmail, updateProfile } from 'firebase/auth';
-import { doc, setDoc, getDoc, query, collection, where, getDocs } from 'firebase/firestore';
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithCredential, GoogleAuthProvider, OAuthProvider, deleteUser, signOut, sendSignInLinkToEmail, sendPasswordResetEmail, updateProfile } from 'firebase/auth';
+import { doc, setDoc, getDoc, deleteDoc, query, collection, where, getDocs } from 'firebase/firestore';
+import type { User } from 'firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import i18n from '../i18n';
 import { playSound } from '../lib/sound';
@@ -125,6 +126,8 @@ interface AppState {
   registerWithEmail: (email: string, pass: string, fullName: string, nickname: string, role: UserRole) => Promise<{ success: boolean; message?: string }>;
   loginWithEmail: (email: string, pass: string) => Promise<{ success: boolean; message?: string }>;
   signInWithGoogle: (idToken: string, accessToken: string | undefined, role: UserRole) => Promise<{ success: boolean; message?: string }>;
+  signInWithApple: (identityToken: string, rawNonce: string, fullName: string | null, role: UserRole) => Promise<{ success: boolean; message?: string }>;
+  deleteAccount: () => Promise<{ success: boolean; message?: string }>;
   sendMagicLink: (email: string) => Promise<{ success: boolean; message?: string }>;
   sendPasswordReset: (email: string) => Promise<{ success: boolean; message?: string }>;
   syncToServer: () => Promise<void>;
@@ -134,7 +137,58 @@ interface AppState {
   clearAllData: () => Promise<void>;
 }
 
-export const useAppStore = create<AppState>((set, get) => ({
+// Shared by Google and Apple sign-in: records the profile and cloud docs for a Firebase user.
+let completeProviderSignIn: (user: User, role: UserRole, providedName: string | null) => Promise<void>;
+
+export const useAppStore = create<AppState>((set, get) => {
+  completeProviderSignIn = async (user, role, providedName) => {
+      const email = user.email || '';
+      const fallbackNickname = (email.split('@')[0] || 'hero').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+      const docId = user.uid.replace(/[^a-zA-Z0-9_-]/g, '_');
+
+      let chosenRole: UserRole = role || 'child';
+      try {
+        const existingProfile = await getDoc(doc(db, 'profiles', docId));
+        const existingRole = existingProfile.data()?.role;
+        if (existingRole === 'parent' || existingRole === 'child') {
+          chosenRole = existingRole;
+        }
+      } catch (profileError) {
+        console.warn('Profile lookup note:', profileError);
+      }
+
+      set({
+        userEmail: email,
+        userId: user.uid,
+        fullName: user.displayName || providedName || fallbackNickname,
+        nickname: fallbackNickname,
+        role: chosenRole,
+      });
+
+      await setDoc(doc(db, 'profiles', docId), {
+        email,
+        full_name: user.displayName || providedName || fallbackNickname,
+        nickname: fallbackNickname,
+        role: chosenRole,
+        updated_at: new Date().toISOString(),
+      }, { merge: true });
+
+      await setDoc(doc(db, 'user_data', docId), {
+        tasks: get().tasks || [],
+        prizes: get().prizes || [],
+        won_prizes: get().wonPrizes || [],
+        unlocked_avatars: get().unlockedAvatars || ['default'],
+        children: get().children || [],
+        linked_parents: get().linkedParents || [],
+        updated_at: new Date().toISOString(),
+      }, { merge: true });
+
+      await AsyncStorage.setItem(`user_role_${fallbackNickname}`, chosenRole || 'child');
+      await AsyncStorage.setItem('active_user_tag', fallbackNickname);
+      await get().saveMockState();
+  };
+
+  return {
   userEmail: null,
   userId: null,
   fullName: null,
@@ -1264,56 +1318,67 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       const credential = GoogleAuthProvider.credential(idToken, accessToken);
       const userCredential = await signInWithCredential(auth, credential);
-      const user = userCredential.user;
-      const email = user.email || '';
-      const fallbackNickname = (email.split('@')[0] || 'hero').toLowerCase().replace(/[^a-z0-9_-]/g, '');
-      const docId = user.uid.replace(/[^a-zA-Z0-9_-]/g, '_');
-
-      let chosenRole: UserRole = role || 'child';
-      try {
-        const existingProfile = await getDoc(doc(db, 'profiles', docId));
-        const existingRole = existingProfile.data()?.role;
-        if (existingRole === 'parent' || existingRole === 'child') {
-          chosenRole = existingRole;
-        }
-      } catch (profileError) {
-        console.warn('Google profile lookup note:', profileError);
-      }
-
-      set({
-        userEmail: email,
-        userId: user.uid,
-        fullName: user.displayName || fallbackNickname,
-        nickname: fallbackNickname,
-        role: chosenRole,
-      });
-
-      await setDoc(doc(db, 'profiles', docId), {
-        email,
-        full_name: user.displayName || fallbackNickname,
-        nickname: fallbackNickname,
-        role: chosenRole,
-        updated_at: new Date().toISOString(),
-      }, { merge: true });
-
-      await setDoc(doc(db, 'user_data', docId), {
-        tasks: get().tasks || [],
-        prizes: get().prizes || [],
-        won_prizes: get().wonPrizes || [],
-        unlocked_avatars: get().unlockedAvatars || ['default'],
-        children: get().children || [],
-        linked_parents: get().linkedParents || [],
-        updated_at: new Date().toISOString(),
-      }, { merge: true });
-
-      await AsyncStorage.setItem(`user_role_${fallbackNickname}`, chosenRole || 'child');
-      await AsyncStorage.setItem('active_user_tag', fallbackNickname);
-      await get().saveMockState();
+      await completeProviderSignIn(userCredential.user, role, null);
       return { success: true, message: 'Welcome to QuestBlox!' };
     } catch (err: any) {
       console.warn('Firebase Google sign-in failed:', err?.message || err);
       return { success: false, message: err?.message || 'Google sign-in failed.' };
     }
+  },
+
+  signInWithApple: async (identityToken, rawNonce, fullName, role) => {
+    if (!identityToken) {
+      return { success: false, message: 'Apple did not return an identity token.' };
+    }
+
+    try {
+      const provider = new OAuthProvider('apple.com');
+      const credential = provider.credential({ idToken: identityToken, rawNonce });
+      const userCredential = await signInWithCredential(auth, credential);
+      // Apple only shares the name on the very first sign-in, so keep it on the Firebase profile.
+      if (fullName && !userCredential.user.displayName) {
+        try {
+          await updateProfile(userCredential.user, { displayName: fullName });
+        } catch (e) {}
+      }
+      await completeProviderSignIn(userCredential.user, role, fullName);
+      return { success: true, message: 'Welcome to QuestBlox!' };
+    } catch (err: any) {
+      console.warn('Firebase Apple sign-in failed:', err?.message || err);
+      return { success: false, message: err?.message || 'Apple sign-in failed.' };
+    }
+  },
+
+  deleteAccount: async () => {
+    const user = auth.currentUser;
+    if (!user) {
+      // Guest or local-only session: there is no cloud account, so wiping local data is the whole deletion.
+      await get().clearAllData();
+      return { success: true, message: 'Your data has been deleted.' };
+    }
+
+    const docId = user.uid.replace(/[^a-zA-Z0-9_-]/g, '_');
+    try {
+      await deleteDoc(doc(db, 'user_data', docId));
+      await deleteDoc(doc(db, 'profiles', docId));
+    } catch (err: any) {
+      console.warn('Firestore account data deletion failed:', err?.message || err);
+      return { success: false, message: 'We could not delete your data. Check your connection and try again.' };
+    }
+
+    try {
+      await deleteUser(user);
+    } catch (err: any) {
+      if (err?.code === 'auth/requires-recent-login') {
+        await get().logout();
+        return { success: false, message: 'Your data was deleted. For security, sign in again and repeat "Delete account" to remove the login itself.' };
+      }
+      console.warn('Firebase account deletion failed:', err?.message || err);
+      return { success: false, message: err?.message || 'Account deletion failed.' };
+    }
+
+    await get().clearAllData();
+    return { success: true, message: 'Your account and data have been deleted.' };
   },
 
   sendMagicLink: async (email) => {
@@ -1664,4 +1729,5 @@ export const useAppStore = create<AppState>((set, get) => ({
       console.error('Failed to save state', e);
     }
   },
-}));
+};
+});

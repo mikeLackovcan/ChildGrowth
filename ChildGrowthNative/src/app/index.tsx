@@ -8,6 +8,8 @@ import LanguageSwitcher from '../components/LanguageSwitcher';
 import { useTranslation } from 'react-i18next';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
+import * as AppleAuthentication from 'expo-apple-authentication';
+import * as Crypto from 'expo-crypto';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -25,6 +27,8 @@ export default function LoginScreen() {
   const sendMagicLink = useAppStore((state) => state.sendMagicLink);
   const sendPasswordReset = useAppStore((state) => state.sendPasswordReset);
   const signInWithGoogle = useAppStore((state) => state.signInWithGoogle);
+  const signInWithApple = useAppStore((state) => state.signInWithApple);
+  const [appleAvailable, setAppleAvailable] = useState(false);
 
   const [authMode, setAuthMode] = useState<'signin' | 'register'>('signin');
   const [selectedRole, setSelectedRole] = useState<'child' | 'parent'>('child');
@@ -49,6 +53,11 @@ export default function LoginScreen() {
 
   useEffect(() => {
     loadMockState();
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    AppleAuthentication.isAvailableAsync().then(setAppleAvailable).catch(() => setAppleAvailable(false));
   }, []);
 
   useEffect(() => {
@@ -87,6 +96,31 @@ export default function LoginScreen() {
       return;
     }
     await promptGoogleSignIn();
+  };
+
+  const handleAppleSignIn = async () => {
+    setAuthMessage(null);
+    try {
+      // Firebase checks that the token was issued for this nonce, so Apple gets the hash and Firebase the raw value.
+      const rawNonce = Crypto.randomUUID();
+      const hashedNonce = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce);
+      const appleCredential = await AppleAuthentication.signInAsync({
+        requestedScopes: [
+          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+          AppleAuthentication.AppleAuthenticationScope.EMAIL,
+        ],
+        nonce: hashedNonce,
+      });
+      const name = [appleCredential.fullName?.givenName, appleCredential.fullName?.familyName].filter(Boolean).join(' ') || null;
+      setLoading(true);
+      const result = await signInWithApple(appleCredential.identityToken || '', rawNonce, name, selectedRole);
+      setLoading(false);
+      if (!result.success) setAuthMessage(result.message || 'Apple sign-in failed.');
+    } catch (err: any) {
+      setLoading(false);
+      if (err?.code === 'ERR_REQUEST_CANCELED') return;
+      setAuthMessage(err?.message || 'Apple sign-in failed.');
+    }
   };
 
   const handleGuestMode = async () => {
@@ -342,6 +376,16 @@ export default function LoginScreen() {
             <Text style={styles.googleBtnText}>Sign in with Google</Text>
           </TouchableOpacity>
 
+          {appleAvailable && (
+            <AppleAuthentication.AppleAuthenticationButton
+              buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+              buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+              cornerRadius={14}
+              style={styles.appleBtn}
+              onPress={handleAppleSignIn}
+            />
+          )}
+
           <TouchableOpacity
             style={styles.guestBtn}
             activeOpacity={0.8}
@@ -432,6 +476,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.textMuted,
     marginBottom: 28,
+  },
+  appleBtn: {
+    width: '100%',
+    height: 50,
+    marginTop: 12,
   },
   googleBtn: {
     width: '100%',

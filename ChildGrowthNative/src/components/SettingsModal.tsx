@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { router } from 'expo-router';
 import { Colors } from '../constants/theme';
 import { useAppStore } from '../store/useAppStore';
-import { Settings, LogOut, User, Shield, X, Globe, RotateCcw } from 'lucide-react-native';
+import { Settings, LogOut, User, Shield, X, Globe, RotateCcw, Trash2 } from 'lucide-react-native';
 import LanguageSwitcher from './LanguageSwitcher';
+import { confirmAction, showMessage } from '../lib/confirm';
 
 interface SettingsModalProps {
   visible: boolean;
@@ -23,10 +24,24 @@ export default function SettingsModal({ visible, onClose }: SettingsModalProps) 
   const removeParent = useAppStore((state) => state.removeParent);
   const clearAllData = useAppStore((state) => state.clearAllData);
   const logout = useAppStore((state) => state.logout);
+  const deleteAccount = useAppStore((state) => state.deleteAccount);
 
   const handleLogout = async () => {
     onClose();
     await logout();
+  };
+
+  const handleDeleteAccount = async () => {
+    const ok = await confirmAction(
+      t('delete_account_confirm', 'Permanently delete your QuestBlox account and all its data? This cannot be undone.'),
+      t('delete_account_btn', 'Delete account'),
+      true,
+    );
+    if (!ok) return;
+    onClose();
+    const result = await deleteAccount();
+    if (result.message) showMessage(result.message);
+    if (result.success) router.replace('/');
   };
 
   const handleResetAllData = async () => {
@@ -128,8 +143,8 @@ export default function SettingsModal({ visible, onClose }: SettingsModalProps) 
           <TouchableOpacity 
             style={[styles.logoutBtn, { backgroundColor: 'rgba(232,0,27,0.15)', borderWidth: 1, borderColor: Colors.red }]} 
             activeOpacity={0.8}
-            onPress={() => {
-              if (confirm('Wipe all local users & data to start completely fresh?')) {
+            onPress={async () => {
+              if (await confirmAction('Wipe all local users & data to start completely fresh?', 'Wipe', true)) {
                 handleResetAllData();
               }
             }}
@@ -146,6 +161,16 @@ export default function SettingsModal({ visible, onClose }: SettingsModalProps) 
           >
             <LogOut size={18} color="#FFF" />
             <Text style={styles.logoutBtnText}>{t('logout_btn', 'LOG OUT OF QUESTBLOX 🚪')}</Text>
+          </TouchableOpacity>
+
+          {/* Delete Account Button (required by the App Store for apps with sign-up) */}
+          <TouchableOpacity
+            style={[styles.logoutBtn, { backgroundColor: 'transparent', borderWidth: 1, borderColor: Colors.red }]}
+            activeOpacity={0.8}
+            onPress={handleDeleteAccount}
+          >
+            <Trash2 size={18} color={Colors.red} />
+            <Text style={[styles.logoutBtnText, { color: Colors.red }]}>{t('delete_account_btn', 'Delete account')}</Text>
           </TouchableOpacity>
         </View>
       </View>

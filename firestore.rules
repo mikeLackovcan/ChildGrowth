@@ -2,16 +2,45 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // QuestBlox uses Firebase Authentication for every app session.
-    // This removes anonymous database access while preserving the current
-    // parent/child document-sync model. Relationship-level authorization
-    // should be tightened further when linking moves to a server function.
+    // QuestBlox stores each signed-in user's data under their Firebase uid.
+    //
+    // Interim hardening: only the owner can change or delete their own profile
+    // and private data. Other signed-in users (a linked parent or child) may
+    // only touch the fields the linking and quest-sync flows write.
+    //
+    // Still open: any signed-in user can READ profiles and user_data, because
+    // parent/child linking looks people up by nickname and reads the other
+    // side's document. Closing that needs links keyed by uid (or a Cloud
+    // Function), which is a follow-up change.
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(docId) {
+      return signedIn() && request.auth.uid == docId;
+    }
+
+    // Fields a linked parent or child writes on the other person's document.
+    function linkAndQuestFields() {
+      return [
+        'approval_status', 'parent_email', 'linked_parents', 'children',
+        'tasks', 'epicBossTask', 'epicBossXP', 'updated_at'
+      ];
+    }
+
     match /profiles/{profileId} {
-      allow read, write: if request.auth != null;
+      allow read: if signedIn();
+      allow create, update, delete: if isOwner(profileId);
     }
 
     match /user_data/{userDataId} {
-      allow read, write: if request.auth != null;
+      allow read: if signedIn();
+      allow delete: if isOwner(userDataId);
+      allow create: if isOwner(userDataId)
+        || (signedIn() && request.resource.data.keys().hasOnly(linkAndQuestFields()));
+      allow update: if isOwner(userDataId)
+        || (signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(linkAndQuestFields()));
     }
   }
 }
