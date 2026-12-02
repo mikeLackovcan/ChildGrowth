@@ -333,7 +333,9 @@ export default function LoginScreen() {
             </Text>
           </TouchableOpacity>
 
-          {/* Google Sign-In */}
+          {/* Google Sign-In: Android and web only. Google sign-in is not configured for iOS, and
+              offering it there would also require Sign in with Apple (App Store Guideline 4.8). */}
+          {Platform.OS !== 'ios' && (
           <TouchableOpacity 
             style={styles.googleBtn}
             activeOpacity={0.8}
@@ -346,6 +348,7 @@ export default function LoginScreen() {
             <Text style={styles.googleMark}>G</Text>
             <Text style={styles.googleBtnText}>{t('google_sign_in')}</Text>
           </TouchableOpacity>
+          )}
           </>}
         </View>
       </ScrollView>
