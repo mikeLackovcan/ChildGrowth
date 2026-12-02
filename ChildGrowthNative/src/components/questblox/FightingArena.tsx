@@ -1,18 +1,23 @@
 import { Image } from 'expo-image';
 import { ChevronLeft, ChevronRight, Shield, Sparkles, Swords, Footprints, ArrowUp } from 'lucide-react-native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, LayoutChangeEvent, Pressable, StyleSheet, Text, View, ScrollView, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { fighterCombatImage, fighterHasCombatCutout, fighterImage } from '../../constants/fighterImages';
 import { fighterFor, palette } from './UI';
 import { FighterRig } from './FighterRig';
+import { FightingStage3D } from './FightingStage3D';
 import { AttackAction, chooseAiInput, clearFightInputs, FightInput, newRealTimeFight, RealTimeFight, stepRealTimeFight } from '../../utils/fightingGame';
 import { playSound } from '../../lib/sound';
 import { fighterLoadout, RIG_SCALE } from '../../utils/fighterRigging';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { fightCamera, fighterDrawOrder, projectFightX } from '../../utils/fighterPresentation';
+import { ContactSpark } from './ContactSpark';
 
 interface FightingArenaProps {
+  benchmark3D?: boolean;
+  fullscreen?: boolean;
   paused?: boolean;
   playerId: string;
   rivalId: string;
@@ -22,20 +27,6 @@ interface FightingArenaProps {
 }
 
 const neutralInput = (): FightInput => ({ move: 0, block: false });
-
-function ContactSpark({ blocked, heavy, color }: { blocked: boolean; heavy: boolean; color: string }) {
-  return <Svg width={74} height={74} viewBox="-37 -37 74 74" accessible={false}>
-    {blocked ? <>
-      <Path d="M-12 -24 Q20 0 -12 24" stroke="#93c5fd" strokeWidth={3} fill="none" />
-      <Path d="M-6 -19 Q17 0 -6 19" stroke="#e0f2fe" strokeWidth={1} fill="none" />
-    </> : <>
-      <Circle r={heavy ? 17 : 11} fill={color} opacity={0.17} />
-      <Path d="M-30 -21 L-8 -6 M-27 18 L-7 5 M29 -15 L8 -4 M27 23 L7 6 M-1 -30 L0 -9 M5 30 L2 9" stroke={color} strokeWidth={heavy ? 3 : 2} strokeLinecap="round" />
-      <Path d="M-17 -11 L14 10 M-12 10 L15 -9 M0 -18 L2 17" stroke="#fff9da" strokeWidth={1.8} strokeLinecap="round" />
-      <Circle r={3.5} fill="#fff" />
-    </>}
-  </Svg>;
-}
 
 function FightHealthBar({ fighterId, name, hp, color, rounds, reverse = false, healthLabel }: {
   fighterId: string;
@@ -81,11 +72,17 @@ function ControlButton({ label, disabled = false, color = palette.gold, children
   >{children}</Pressable>;
 }
 
-export function FightingArena({ playerId, rivalId, playerName, outfit, onLeave, paused = false }: FightingArenaProps) {
+export function FightingArena({ playerId, rivalId, playerName, outfit, onLeave, paused = false, benchmark3D = false, fullscreen = false }: FightingArenaProps) {
   const { t } = useTranslation();
+  const window = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const [stageHeight, setStageHeight] = useState(220);
   const [fight, setFight] = useState<RealTimeFight>(() => newRealTimeFight(playerId, rivalId));
   const [stageWidth, setStageWidth] = useState(360);
   const [reduceMotion, setReduceMotion] = useState(true);
+  const [failed3D, setFailed3D] = useState(false);
+  const show3D = benchmark3D && !failed3D;
+  const handle3DError = useCallback(() => setFailed3D(true), []);
   const input = useRef<FightInput>(neutralInput());
   const lastFrame = useRef<number | null>(null);
   const lastEvent = useRef(0);
@@ -178,9 +175,16 @@ export function FightingArena({ playerId, rivalId, playerName, outfit, onLeave, 
   const setBlock = (block: boolean) => { input.current.block = block; };
   const attack = (action: AttackAction) => { input.current.attack = action; };
   const jump = () => { input.current.jump = true; };
-  const onStageLayout = (event: LayoutChangeEvent) => setStageWidth(event.nativeEvent.layout.width);
-  const rigScale = stageWidth / 100 * RIG_SCALE;
-  const fighterLeft = (x: number) => stageWidth * x / 100 - 140 * rigScale;
+  const onStageLayout = (event: LayoutChangeEvent) => {
+    setStageWidth(event.nativeEvent.layout.width);
+    setStageHeight(event.nativeEvent.layout.height);
+  };
+  const camera = fightCamera(fight.fighters, reduceMotion);
+  // Keep the same projection for sprites and contact effects in short viewports.
+  if (fullscreen) camera.zoom = Math.min(camera.zoom, Math.max(0.3, (stageHeight - 200) / (300 * RIG_SCALE) * 100 / stageWidth));
+  const pixelsPerWorldUnit = stageWidth / 100 * camera.zoom;
+  const rigScale = pixelsPerWorldUnit * RIG_SCALE;
+  const fighterLeft = (x: number) => projectFightX(x, stageWidth, camera) - 140 * rigScale;
   const winnerName = fight.winner === 0 ? playerName : rivalFighter.name;
   const winnerId = fight.winner === 0 ? player.id : rival.id;
   const winnerColor = fight.winner === 0 ? playerFighter.color : rivalFighter.color;
@@ -197,8 +201,9 @@ export function FightingArena({ playerId, rivalId, playerName, outfit, onLeave, 
     count: fight.event.combo,
   }) : t('fight_tip');
 
-  return <View style={styles.root}>
-    <View style={styles.hud}>
+  return <View style={[styles.root, fullscreen && { flex: 1, paddingTop: Math.max(4, insets.top), paddingBottom: Math.max(4, insets.bottom), paddingLeft: Math.max(8, insets.left), paddingRight: Math.max(8, insets.right), gap: 4 }]}>
+    {benchmark3D && <Text accessibilityRole="text" style={{ color: '#cbd5e1', fontSize: 12, lineHeight: 18 }}>{t(failed3D ? 'fight_3d_fallback' : 'fight_3d_note')}</Text>}
+    <View style={[styles.hud, fullscreen && { zIndex: 2 }]}>
       <FightHealthBar fighterId={player.id} name={playerName} hp={player.hp} color={playerFighter.color} rounds={player.rounds} healthLabel={t('arena_health', { name: playerName })} />
       <View style={styles.timerBox}>
         <Text accessibilityLabel={t('fight_time_left', { count: Math.ceil(fight.timeLeft) })} style={styles.timer}>{Math.ceil(fight.timeLeft)}</Text>
@@ -207,16 +212,18 @@ export function FightingArena({ playerId, rivalId, playerName, outfit, onLeave, 
       <FightHealthBar fighterId={rival.id} name={rivalFighter.name} hp={rival.hp} color={rivalFighter.color} rounds={rival.rounds} reverse healthLabel={t('arena_health', { name: rivalFighter.name })} />
     </View>
 
-    <Animated.View accessibilityLabel={t('fight_stage_label')} onLayout={onStageLayout} style={[styles.stage, { height: Math.max(220, stageWidth * 0.65), transform: [{ translateX: shake }] }]}>
-      <Image source={require('../../assets/images/fight_arena_neon.png')} contentFit="cover" contentPosition="center" style={styles.stageArt} />
+    <Animated.View accessibilityLabel={t('fight_stage_label')} onLayout={onStageLayout} style={[styles.stage, { height: fullscreen ? undefined : Math.max(220, stageWidth * 0.65), ...(fullscreen ? { ...StyleSheet.absoluteFill, borderRadius: 0 } : {}), transform: [{ translateX: shake }] }]}>
+      {show3D ? <FightingStage3D fight={fight} width={stageWidth} reduceMotion={reduceMotion} onError={handle3DError} /> : <>
+      <Image source={require('../../assets/images/fight_arena_neon.png')} contentFit="cover" contentPosition="center" style={[styles.stageArt, { transform: [{ translateX: (50 - camera.center) * stageWidth / 100 * 0.2 }, { scale: 1 + (camera.zoom - 1) * 0.35 }] }]} />
       <View style={styles.stageShade} />
-      <View style={styles.floorGlow} />
-      <View pointerEvents="none" style={[styles.fighterSlot, { left: fighterLeft(player.x), bottom: 16 - 20 * rigScale }]}>
-        <FighterRig fighter={player} outfit={outfit} reduceMotion={reduceMotion} pixelsPerWorldUnit={stageWidth / 100} />
-      </View>
-      <View pointerEvents="none" style={[styles.fighterSlot, { left: fighterLeft(rival.x), bottom: 16 - 20 * rigScale }]}>
-        <FighterRig fighter={rival} reduceMotion={reduceMotion} pixelsPerWorldUnit={stageWidth / 100} />
-      </View>
+      <View style={[styles.floorGlow, fullscreen && { bottom: 117 }]} />
+      {fighterDrawOrder(fight.fighters).map(side => {
+        const fighter = fight.fighters[side];
+        return <View key={side} pointerEvents="none" style={[styles.fighterSlot, { left: fighterLeft(fighter.x), bottom: (fullscreen ? 120 : 16) - 20 * rigScale }]}>
+          <FighterRig fighter={fighter} outfit={side === 0 ? outfit : undefined} reduceMotion={reduceMotion} pixelsPerWorldUnit={pixelsPerWorldUnit} />
+        </View>;
+      })}
+      </>}
       {specialIndex !== null && <Animated.View pointerEvents="none" style={[styles.specialCinematic, {
         opacity: reduceMotion ? 0.82 : specialPulse,
         transform: [{ scale: reduceMotion ? 1 : specialPulse.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1.08] }) }],
@@ -227,10 +234,10 @@ export function FightingArena({ playerId, rivalId, playerName, outfit, onLeave, 
         <Text style={[styles.specialText, { textShadowColor: specialIndex === 0 ? playerFighter.color : rivalFighter.color }]}>{t('fight_super_callout')}</Text>
       </Animated.View>}
       {!!fight.event && <Animated.View pointerEvents="none" style={[styles.impactFlash, { opacity: impact }]} />}
-      {!!fight.event && <Animated.View pointerEvents="none" style={[styles.damageBurst, {
-        left: Math.max(0, Math.min(stageWidth - 74, fight.event.x * stageWidth / 100 - 37)),
+      {!show3D && !!fight.event && <Animated.View pointerEvents="none" style={[styles.damageBurst, {
+        left: Math.max(0, Math.min(stageWidth - 74, projectFightX(fight.event.x, stageWidth, camera) - 37)),
         top: undefined,
-        bottom: 16 - fight.event.y * stageWidth / 100 - 37,
+        bottom: (fullscreen ? 120 : 16) - fight.event.y * pixelsPerWorldUnit - 37,
         opacity: impact,
         transform: [{ scale: impact.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1.2] }) }],
       }]}>
@@ -243,18 +250,18 @@ export function FightingArena({ playerId, rivalId, playerName, outfit, onLeave, 
       {!!announcement && <View accessibilityLiveRegion="assertive" style={styles.announcement}><Text adjustsFontSizeToFit numberOfLines={1} style={styles.announcementText}>{announcement}</Text></View>}
     </Animated.View>
 
-    <View style={styles.weaponRow}>
+    {!fullscreen && <View style={styles.weaponRow}>
       <Text style={styles.weaponLabel}>{t('fight_weapon_equipped', { weapon: t(`fight_weapon_${fighterLoadout(player.id).weapon}`) })}</Text>
       <Text style={[styles.weaponLabel, { textAlign: 'right' }]}>{t('fight_weapon_equipped', { weapon: t(`fight_weapon_${fighterLoadout(rival.id).weapon}`) })}</Text>
-    </View>
+    </View>}
 
-    <View style={styles.energyRow}>
+    <View style={[styles.energyRow, fullscreen && { marginTop: 'auto', zIndex: 2 }]}>
       <Text style={styles.energyLabel}>{t('fight_power')} {Math.round(player.energy)}%</Text>
       <View style={styles.energyTrack}><View style={[styles.energyFill, { width: `${player.energy}%`, backgroundColor: playerFighter.color }]} /></View>
     </View>
-    <Text accessibilityLiveRegion="polite" style={styles.event}>{eventText}</Text>
+    <Text numberOfLines={fullscreen ? 1 : undefined} accessibilityLiveRegion="polite" style={[styles.event, fullscreen && { zIndex: 2 }]}>{eventText}</Text>
 
-    {fight.phase === 'matchOver' ? <View style={styles.finish}>
+    {fight.phase === 'matchOver' ? <ScrollView style={fullscreen ? { ...StyleSheet.absoluteFill, backgroundColor: '#080b16', zIndex: 10 } : undefined} contentContainerStyle={[styles.finish, fullscreen && { padding: 16, paddingTop: Math.max(16, insets.top), paddingBottom: Math.max(16, insets.bottom) }]}>
       <View accessibilityLabel={t('fight_match_win', { name: winnerName })} style={[styles.finishCard, { borderColor: winnerColor }]}>
         <View style={[styles.winnerGlow, { backgroundColor: winnerColor }]} />
         <View style={[styles.winnerMedallion, { borderColor: winnerColor }]}><Text style={styles.winnerStar}>★</Text></View>
@@ -265,9 +272,9 @@ export function FightingArena({ playerId, rivalId, playerName, outfit, onLeave, 
         <View style={styles.finalScore}><Text style={styles.finalScoreText}>{t('fight_final_score', { player: player.rounds, rival: rival.rounds })}</Text></View>
       </View>
       <Pressable accessibilityRole="button" onPress={() => { input.current = neutralInput(); lastEvent.current = 0; lastFrame.current = null; shake.setValue(0); impact.setValue(0); setFight(newRealTimeFight(playerId, rivalId)); }} style={styles.primaryButton}><Text style={styles.primaryButtonText}>{t('arena_again')}</Text></Pressable>
-      <Pressable accessibilityRole="button" onPress={onLeave} style={styles.leaveButton}><Text style={styles.leaveText}>{t('arena_leave')}</Text></Pressable>
-    </View> : <>
-      <View style={styles.controlsRow}>
+      <Pressable accessibilityRole="button" onPress={onLeave} style={[styles.leaveButton, fullscreen && { zIndex: 2 }]}><Text style={styles.leaveText}>{t('arena_leave')}</Text></Pressable>
+    </ScrollView> : <>
+      <View style={[styles.controlsRow, fullscreen && { zIndex: 2 }, fullscreen && window.width > window.height && { flexWrap: 'nowrap', gap: 6 }]}>
         <View style={styles.controlCluster}>
           <Text style={styles.clusterLabel}>{t('fight_move')}</Text>
           <View style={styles.controlLine}>
@@ -286,7 +293,7 @@ export function FightingArena({ playerId, rivalId, playerName, outfit, onLeave, 
           </View>
         </View>
       </View>
-      <Pressable accessibilityRole="button" onPress={onLeave} style={styles.leaveButton}><Text style={styles.leaveText}>{t('arena_leave')}</Text></Pressable>
+      <Pressable accessibilityRole="button" onPress={onLeave} style={[styles.leaveButton, fullscreen && { zIndex: 2 }]}><Text style={styles.leaveText}>{t('arena_leave')}</Text></Pressable>
     </>}
   </View>;
 }

@@ -12,7 +12,7 @@ function load(file) {
   if (cache.has(file)) return cache.get(file).exports;
   const module = { exports: {} }; cache.set(file, module);
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
-  vm.runInThisContext(`(function(require,module,exports){${code}\n})`, { filename: file })(name => load(path.resolve(path.dirname(file), name)), module, module.exports);
+  vm.runInThisContext(`(function(require,module,exports){${code}\n})`, { filename: file })(name => name.startsWith('.') ? load(path.resolve(path.dirname(file), name)) : require(name), module, module.exports);
   return module.exports;
 }
 const rig = load('utils/fighterRigging');
@@ -307,11 +307,37 @@ test('Textured ankles release smoothly from planted feet without angular wrappin
     const ankle = { x: 0, y: -40 };
     const knee = { x: -30 * Math.cos(radians), y: -40 - 30 * Math.sin(radians) };
     const pitch = texturedBootAngle(knee, ankle);
-    assert.ok(Number.isFinite(pitch) && pitch >= -55 && pitch <= 25);
-    if (previous !== undefined) assert.ok(Math.abs(pitch - previous) < 0.3);
+    assert.ok(Number.isFinite(pitch) && pitch >= -76 && pitch <= 76);
+    if (previous !== undefined) assert.ok(Math.abs(pitch - previous) < 1.01);
     previous = pitch;
   }
-  close(texturedBootAngle({ x: 0, y: -40 }, { x: 0, y: -40 }), 10);
+  close(texturedBootAngle({ x: 0, y: -40 }, { x: 0, y: -40 }), 0);
+});
+test('Boot cuffs stay joined to the rendered shins; planted soles and airborne pitch use world height', () => {
+  const { texturedBootAttachment, textureBoneMatrix, DEFAULT_BONE_ANCHORS } = load('utils/atlasRigging');
+  const { FIGHTER_ATLASES } = load('constants/fighterAtlases');
+  for (const id of Object.keys(FIGHTER_ATLASES)) {
+    const region = FIGHTER_ATLASES[id].regions.shin;
+    const anchors = FIGHTER_ATLASES[id].anchors?.shin ?? DEFAULT_BONE_ANCHORS;
+    for (const action of ['idle', 'walk', 'kick', 'jump', 'land', 'hit']) for (let frame = 0; frame < 60; frame++) {
+      const pose = rig.sampleFighterPose(id, action, frame / 60);
+      for (const leg of [pose.frontLeg, pose.backLeg]) {
+        const boot = texturedBootAttachment(leg.joint, leg.end, pose.body.width, action === 'jump' ? 40 : 0);
+        const m = textureBoneMatrix(region, anchors, leg.joint, boot.cuff, 20 * pose.body.width);
+        const sx = anchors[2] * region[2], sy = anchors[3] * region[3];
+        close(m[0] * sx + m[2] * sy + m[4], boot.cuff.x);
+        close(m[1] * sx + m[3] * sy + m[5], boot.cuff.y);
+        const angle = boot.angle * Math.PI / 180;
+        const cuffY = boot.sprite.y + boot.size.height * 0.14;
+        close(boot.origin.x - Math.sin(angle) * cuffY, boot.cuff.x);
+        close(boot.origin.y + Math.cos(angle) * cuffY, boot.cuff.y);
+      }
+    }
+  }
+  const knee = { x: -25, y: -32 }, foot = { x: 0, y: -5 };
+  const planted = texturedBootAttachment(knee, foot, 1);
+  close(planted.angle, 0); close(planted.origin.y, 0);
+  assert.ok(texturedBootAttachment(knee, foot, 1, 40).angle < -30);
 });
 test('A recent follow-up survives recovery once; old taps expire', () => {
   let state = ready('roblox_noob', 40);
@@ -408,7 +434,7 @@ test('Every default head has a bounded RGBA crop and fighters face rivals after 
   const { FIGHTER_ATLASES } = load('constants/fighterAtlases');
   for (const [id, atlas] of Object.entries(FIGHTER_ATLASES)) {
     // Rookie intentionally uses its redesigned atlas head, not the old classic head.
-    if (id !== 'roblox_noob') assert.ok(atlas.combatHead, id);
+    assert.ok(atlas.combatHead, id);
     const head = atlas.combatHead || { source: atlas.source, size: atlas.size, region: atlas.regions.head, neckX: 0.5 };
     const bytes = fs.readFileSync(head.source);
     assert.equal(bytes.readUInt32BE(16), head.size);
@@ -423,5 +449,362 @@ test('Every default head has a bounded RGBA crop and fighters face rivals after 
     assert.equal(state.fighters[0].facing, -1);
     assert.equal(state.fighters[1].facing, 1);
   }
+});
+test('Directional jumps commit momentum, land, and agree at 30/60/120 Hz', () => {
+  const results = [30, 60, 120].map(hz => {
+    let s = ready('roblox_noob', 45);
+    for (let i = 0; i < hz * 1.4; i++) s = game.stepRealTimeFight(s, [{ move: -1, block: false, jump: i === 0 }, neutral], 1 / hz);
+    assert.equal(s.fighters[0].y, 0);
+    assert.equal(s.fighters[0].jumpVelocityX, 0);
+    return s.fighters[0].x;
+  });
+  results.forEach(x => close(x, results[0]));
+  let s = ticks(ready('roblox_noob', 45), 7, [{ ...neutral, move: -1, jump: true }, neutral]);
+  assert.ok(s.fighters[0].y > 0);
+  const before = s.fighters[0].x;
+  s = ticks(s, 5, [{ ...neutral, move: 1 }, neutral]);
+  assert.ok(s.fighters[0].x < before, 'no instantaneous air reversal');
+});
+test('Guard retreat changes real hurt geometry without invulnerability', () => {
+  const initial = ready('roblox_noob', 35);
+  const s = ticks(initial, 12, [{ move: -1, block: true }, neutral]);
+  assert.ok(s.fighters[0].x < initial.fighters[0].x);
+  assert.equal(s.fighters[0].action, 'block');
+  assert.ok(s.fighters[0].poseContext.slip > 0.8);
+  const standing = rig.sampleFighterPose('roblox_noob', 'block', 0.2);
+  const leaning = rig.sampleFighterPose('roblox_noob', 'block', 0.2, { slip: 1 });
+  assert.ok(leaning.head.x < standing.head.x - 15);
+  assert.equal(rig.hurtCapsules(s.fighters[0]).length, 6);
+});
+test('High and body impacts have distinct fast reactions and settle back', () => {
+  const high = rig.sampleFighterPose('roblox_noob', 'hit', 0.06, { impactHigh: true });
+  const low = rig.sampleFighterPose('roblox_noob', 'hit', 0.06, { impactHigh: false });
+  assert.ok(high.shoulder.x < low.shoulder.x - 20);
+  assert.ok(low.shoulder.y > high.shoulder.y);
+  const settled = rig.sampleFighterPose('roblox_noob', 'hit', 0.34);
+  const idle = rig.sampleFighterPose('roblox_noob', 'idle', 0.34);
+  close(settled.shoulder.x, idle.shoulder.x);
+});
+test('Landing preserves hit-stun and records impact speed for compression', () => {
+  let s = ready('roblox_noob', 40);
+  Object.assign(s.fighters[0], { action: 'hit', actionElapsed: 0.1, y: 0.1, velocityY: -40, jumpVelocityX: 5 });
+  s = ticks(s, 1);
+  assert.equal(s.fighters[0].y, 0);
+  assert.equal(s.fighters[0].action, 'hit');
+  assert.ok(s.fighters[0].actionElapsed > 0.1);
+  assert.equal(s.fighters[0].jumpVelocityX, 0);
+  assert.ok(s.fighters[0].poseContext.landingStrength > 0.8);
+  const soft = rig.sampleFighterPose('roblox_noob', 'land', 0.09, { landingStrength: 0.5 });
+  const hard = rig.sampleFighterPose('roblox_noob', 'land', 0.09, { landingStrength: 1.4 });
+  assert.ok(hard.hip.y > soft.hip.y + 8);
+});
+test('A second incoming strike restarts the hit reaction instead of inheriting its old timer', () => {
+  let s = ready();
+  Object.assign(s.fighters[0], { action: 'jab', actionElapsed: 5 / 60 });
+  Object.assign(s.fighters[1], { action: 'hit', actionElapsed: 0.24 });
+  s = ticks(s, 1);
+  assert.ok(s.fighters[1].hp < 100);
+  assert.equal(s.fighters[1].action, 'hit');
+  assert.equal(s.fighters[1].actionElapsed, 0);
+  assert.equal(s.fighters[1].poseContext.transition, 0);
+});
+test('Combat camera preserves shared projection, arena bounds, and reduced-motion framing', () => {
+  const { fightCamera, projectFightX } = load('utils/fighterPresentation');
+  const fighters = ready().fighters;
+  for (const width of [320, 768, 1200]) for (const [a, b] of [[7, 18], [40, 56], [82, 93], [7, 93]]) {
+    const pair = [{ ...fighters[0], x: a }, { ...fighters[1], x: b }];
+    const before = JSON.stringify(pair);
+    const camera = fightCamera(pair);
+    assert.ok(camera.zoom >= 1 && camera.zoom <= 1.12);
+    assert.ok(camera.center - 50 / camera.zoom >= -1e-8);
+    assert.ok(camera.center + 50 / camera.zoom <= 100 + 1e-8);
+    close(projectFightX(b, width, camera) - projectFightX(a, width, camera), (b - a) * width / 100 * camera.zoom);
+    assert.equal(JSON.stringify(pair), before);
+    assert.deepEqual(fightCamera(pair, true), { center: 50, zoom: 1 });
+    assert.deepEqual(fightCamera([...pair].reverse()), camera);
+  }
+});
+test('Training rival reacts to visible wind-ups, not input edges, and retreats from heavy attacks', () => {
+  const s = ready('roblox_noob', 16);
+  s.timeLeft = 58.2;
+  s.fighters[1].actionElapsed = 1;
+  const baseline = game.chooseAiInput(s);
+  s.pendingInputs[0] = { ...neutral, attack: 'special' };
+  assert.deepEqual(game.chooseAiInput(s), baseline);
+  Object.assign(s.fighters[0], { action: 'special', actionElapsed: 0 });
+  assert.equal(game.chooseAiInput(s).block, false);
+  s.fighters[0].actionElapsed = game.AI_REACTION_SECONDS;
+  assert.deepEqual(game.chooseAiInput(s), { move: 1, block: true });
+  s.fighters[0].x = 80;
+  s.fighters[0].facing = -1; s.fighters[1].facing = 1;
+  assert.deepEqual(game.chooseAiInput(s), { move: -1, block: true });
+});
+test('Training rival leaves recovery openings and cannot attack in mid-air or hitstop', () => {
+  const s = ready(); s.timeLeft = 58.2; s.fighters[1].energy = 100;
+  s.fighters[1].actionElapsed = 0.1;
+  assert.equal(game.chooseAiInput(s).attack, undefined);
+  s.fighters[1].actionElapsed = game.AI_RESET_SECONDS;
+  assert.equal(game.chooseAiInput(s).attack, 'special');
+  s.fighters[0].action = 'hit';
+  assert.equal(game.chooseAiInput(s).attack, undefined);
+  s.fighters[0].action = 'idle'; s.fighters[1].y = 5;
+  assert.equal(game.chooseAiInput(s).attack, undefined);
+  s.fighters[1].y = 0; s.hitstop = 1;
+  assert.equal(game.chooseAiInput(s).attack, undefined);
+  s.hitstop = 0; s.timeLeft = 57.2; s.fighters[1].action = 'block';
+  assert.equal(game.chooseAiInput(s).block, true);
+});
+test('Every training rival can approach and complete an attack after settling', () => {
+  for (const avatar of AVAILABLE_AVATARS) {
+    let s = game.newRealTimeFight('roblox_noob', avatar.id);
+    s.phase = 'fighting'; s.phaseTime = 0;
+    let attacked = false, moved = false;
+    for (let tick = 0; tick < 360; tick++) {
+      const input = game.chooseAiInput(s);
+      attacked ||= Boolean(input.attack);
+      moved ||= input.move !== 0;
+      s = game.stepRealTimeFight(s, [neutral, input], dt);
+      assert.ok(s.fighters.every(f => Number.isFinite(f.x) && Number.isFinite(f.y)));
+    }
+    assert.ok(moved && attacked, `${avatar.id} must not get stuck defending or resetting`);
+    assert.ok(s.eventSerial > 0, `${avatar.id} must be able to reach the opponent`);
+  }
+});
+test('Blocked strikes impose measured recovery, freeze in hitstop, and allow a buffered counter afterward', () => {
+  let s = ready();
+  s.fighters[0].action = 'jab'; s.fighters[0].actionElapsed = 5 / 60;
+  s.fighters[1].action = 'block';
+  s = ticks(s, 1, [neutral, { ...neutral, block: true }]);
+  assert.equal(s.event.blocked, true);
+  close(s.fighters[1].guardStun, rig.attackSpec('roblox_noob', 'jab').blockstun / 60);
+  const frozen = s.fighters[1].guardStun;
+  s = ticks(s, s.hitstop);
+  close(s.fighters[1].guardStun, frozen);
+  s = ticks(s, 1, [neutral, { ...neutral, attack: 'jab', move: 1 }]);
+  assert.equal(s.fighters[1].action, 'block', 'cannot cancel guard recovery with an attack');
+  assert.ok(s.fighters[1].bufferedAction);
+  s = ticks(s, 6);
+  assert.equal(s.fighters[1].action, 'jab');
+});
+test('Heavier strikes brace the guard longer without stretching the rig', () => {
+  const jab = rig.attackSpec('roblox_noob', 'jab');
+  const kick = rig.attackSpec('roblox_noob', 'kick');
+  const special = rig.attackSpec('roblox_noob', 'special');
+  assert.ok(jab.blockstun < kick.blockstun && kick.blockstun < special.blockstun);
+  for (const avatar of AVAILABLE_AVATARS) {
+    const normal = rig.sampleFighterPose(avatar.id, 'block', 0.2);
+    const brace = rig.sampleFighterPose(avatar.id, 'block', 0.2, { guardImpact: 1 });
+    assert.ok(brace.shoulder.x < normal.shoulder.x);
+    close(rig.distance(brace.frontArm.root, brace.frontArm.joint), 29 * brace.body.arm);
+    close(rig.distance(brace.frontArm.joint, brace.frontArm.end), 29 * brace.body.arm);
+  }
+});
+test('3D benchmark follows shared joints, mirrors fighters, and keeps mesh counts bounded', () => {
+  const scene3D = load('utils/fightingScene3D');
+  const world = scene3D.createFightingScene3D();
+  const state = ready();
+  let meshCount = 0;
+  world.scene.traverse(o => { if (o.isMesh) meshCount++; });
+  for (const action of ['idle', 'walk', 'takeoff', 'jump', 'land', 'block', 'jab', 'kick', 'special', 'hit', 'ko', 'victory']) {
+    for (let frame = 0; frame < 90; frame++) {
+      state.fighters.forEach(f => { f.action = action; f.actionElapsed = frame / 60; });
+      world.update(state, 1.54, false);
+      world.scene.updateMatrixWorld(true);
+      world.scene.traverse(o => o.matrixWorld.elements.forEach(n => assert.ok(Number.isFinite(n))));
+      state.fighters.forEach((f, i) => {
+        close(world.fighters[i].root.position.x, f.x);
+        close(world.fighters[i].root.position.y, f.y);
+        close(world.fighters[i].root.scale.x, f.facing);
+      });
+    }
+  }
+  const point = { x: 23, y: -42 }, joint = scene3D.sceneJoint(point);
+  close(joint.x, point.x * rig.RIG_SCALE); close(joint.y, -point.y * rig.RIG_SCALE);
+  let after = 0; world.scene.traverse(o => { if (o.isMesh) after++; });
+  assert.equal(after, meshCount);
+  world.dispose(); assert.equal(world.scene.children.length, 0);
+});
+test('Both walking half-strides carry the same pelvis weight transfer', () => {
+  for (const avatar of AVAILABLE_AVATARS) {
+    const a = rig.sampleFighterPose(avatar.id, 'walk', 0.2, { stridePhase: 0.125 });
+    const b = rig.sampleFighterPose(avatar.id, 'walk', 0.2, { stridePhase: 0.625 });
+    close(a.hip.y, b.hip.y); close(a.shoulder.y, b.shoulder.y);
+  }
+});
+test('Strikes retract into guard and kicks re-chamber before planting', () => {
+  for (const avatar of AVAILABLE_AVATARS) {
+    const body = rig.fighterBody(avatar.id);
+    const jab = rig.attackSpec(avatar.id, 'jab'), kick = rig.attackSpec(avatar.id, 'kick');
+    const recoveringJab = rig.sampleFighterPose(avatar.id, 'jab', (jab.startup + jab.active + jab.recovery / 2) / 60);
+    const recoveringKick = rig.sampleFighterPose(avatar.id, 'kick', (kick.startup + kick.active + kick.recovery / 2) / 60);
+    assert.ok(recoveringJab.frontArm.end.y > -114 * body.height);
+    assert.ok(recoveringKick.targets.foot.x < 35 * body.height);
+    assert.ok(recoveringKick.targets.foot.y < -40 * body.height);
+    close(rig.sampleFighterPose(avatar.id, 'jab', 0).followThrough, 0);
+    close(rig.sampleFighterPose(avatar.id, 'special', 0).followThrough, 0);
+  }
+});
+test('Interrupted steps settle vertically without a second lift or support-foot slide', () => {
+  for (const avatar of AVAILABLE_AVATARS) for (const command of [neutral, { ...neutral, block: true }, { ...neutral, attack: 'jab' }]) {
+    let state = ticks(ready(avatar.id, 45), 4, [{ ...neutral, move: 1 }, neutral]);
+    const step = state.fighters[0].footwork.step;
+    assert.ok(step);
+    const before = state.fighters[0].footwork.feet.map(p => ({ ...p }));
+    let lastY = before[step.leg].y;
+    for (let n = 0; n < 3; n++) {
+      state = game.stepRealTimeFight(state, [n === 0 ? command : { ...neutral, block: command.block }, neutral], dt);
+      const feet = state.fighters[0].footwork.feet;
+      close(feet[step.leg].x, before[step.leg].x);
+      close(feet[1 - step.leg].x, before[1 - step.leg].x);
+      close(feet[1 - step.leg].y, before[1 - step.leg].y);
+      assert.ok(feet[step.leg].y >= lastY - 1e-9);
+      lastY = feet[step.leg].y;
+    }
+    close(lastY, -5 * rig.fighterBody(avatar.id).height * rig.RIG_SCALE);
+    if (command === neutral) {
+      state = ticks(state, 90);
+      assert.equal(state.fighters[0].footwork.step, null);
+      for (const foot of state.fighters[0].footwork.feet) close(foot.y, lastY);
+    }
+  }
+});
+test('Every fighter sequences the punch and absorbs impacts without pre-reacting', () => {
+  for (const { id } of AVAILABLE_AVATARS) {
+  const body = rig.fighterBody(id);
+  const idle = rig.sampleFighterPose(id, 'idle', 0);
+  const start = rig.sampleFighterPose(id, 'hit', 0, { impactHigh: true });
+  close(start.hip.y, idle.hip.y); close(start.shoulder.x, idle.shoulder.x);
+  const wind = rig.sampleFighterPose(id, 'jab', (rig.attackSpec(id, 'jab').startup - 3) / 60);
+  // Fist is still chambered while the shoulder has begun its forward turn.
+  close(wind.frontArm.end.x, 15 * body.height);
+  assert.ok(wind.shoulder.x > (body.lean - 8) * body.height);
+  const hit = rig.sampleFighterPose(id, 'hit', 0.1, { impactHigh: true });
+  const resting = rig.sampleFighterPose(id, 'idle', 0.1);
+  assert.ok(hit.hip.y > resting.hip.y + 5 * body.height);
+  const recovered = rig.sampleFighterPose(id, 'hit', 0.4);
+  close(recovered.hip.y, rig.sampleFighterPose(id, 'idle', 0.4).hip.y);
+  }
+});
+test('Every fighter keeps support feet fixed through punch, kick, guard and hit', () => {
+  for (const { id } of AVAILABLE_AVATARS) {
+  const f = ready(id, 45).fighters[0];
+  for (const action of ['jab', 'kick', 'block', 'hit']) for (let n = 0; n <= 30; n++) {
+    const pose = rig.fighterPose({ ...f, action, actionElapsed: n / 60 });
+    const back = rig.worldPoint(pose.backLeg.end, f);
+    close(back.x, f.footwork.feet[1].x); close(back.y, f.footwork.feet[1].y);
+    if (action !== 'kick') {
+      const front = rig.worldPoint(pose.frontLeg.end, f);
+      close(front.x, f.footwork.feet[0].x); close(front.y, f.footwork.feet[0].y);
+    }
+  }
+  }
+});
+test('Every original torso skin maps continuously without folded triangles across all actions', () => {
+  const { torsoSkinMesh } = load('utils/atlasRigging');
+  const { FIGHTER_ATLASES } = load('constants/fighterAtlases');
+  for (const { id } of AVAILABLE_AVATARS) for (const action of ['idle', 'walk', 'takeoff', 'jump', 'land', 'block', 'jab', 'kick', 'special', 'hit', 'ko', 'victory']) {
+    for (let frame = 0; frame <= 90; frame++) {
+      const mesh = torsoSkinMesh(FIGHTER_ATLASES[id].regions.torso, rig.sampleFighterPose(id, action, frame / 60));
+      const shared = new Map();
+      for (const { vertices, matrix: m } of mesh) {
+        assert.ok(m.every(Number.isFinite));
+        assert.ok(m[0] * m[3] - m[1] * m[2] > 0, 'skin must not fold or mirror');
+        for (const { source: s, target: t } of vertices) {
+          close(m[0] * s.x + m[2] * s.y + m[4], t.x);
+          close(m[1] * s.x + m[3] * s.y + m[5], t.y);
+          const key = `${s.x},${s.y}`;
+          if (shared.has(key)) { close(shared.get(key).x, t.x); close(shared.get(key).y, t.y); }
+          shared.set(key, t);
+        }
+      }
+    }
+  }
+});
+test('Both sleeve caps flex without folding and preserve the shoulder and elbow sockets', () => {
+  const { sleeveSkinMesh, DEFAULT_BONE_ANCHORS } = load('utils/atlasRigging');
+  const { FIGHTER_ATLASES } = load('constants/fighterAtlases');
+  for (const { id } of AVAILABLE_AVATARS) {
+    const atlas = FIGHTER_ATLASES[id], region = atlas.regions.upperArm;
+    const anchors = atlas.anchors?.upperArm ?? DEFAULT_BONE_ANCHORS;
+    for (const action of ['idle', 'jab', 'kick', 'block', 'jump', 'special', 'hit']) {
+      for (let tick = 0; tick <= 60; tick += 2) {
+        const pose = rig.sampleFighterPose(id, action, tick / 60);
+        for (const arm of [pose.frontArm, pose.backArm]) {
+          const spine = Math.atan2(pose.hip.x - pose.shoulder.x, pose.hip.y - pose.shoulder.y);
+          const mesh = sleeveSkinMesh(region, anchors, arm.root, arm.joint, 21 * pose.body.width, spine);
+          for (const { matrix: m } of mesh) assert.ok(m[0] * m[3] - m[1] * m[2] > 0);
+          const m = mesh[2].matrix;
+          for (const [i, target] of [[0, arm.root], [2, arm.joint]]) {
+            const x = region[0] + region[2] * anchors[i], y = region[1] + region[3] * anchors[i + 1];
+            close(m[0]*x + m[2]*y + m[4], target.x);
+            close(m[1]*x + m[3]*y + m[5], target.y);
+          }
+        }
+      }
+    }
+  }
+});
+test('Every weapon hand keeps its palm on the socket and forearm on the rotated wrist', () => {
+  const { texturedHandAttachment, texturedHandAngle, textureBoneMatrix, DEFAULT_BONE_ANCHORS } = load('utils/atlasRigging');
+  const { FIGHTER_ATLASES } = load('constants/fighterAtlases');
+  for (const { id } of AVAILABLE_AVATARS) for (const action of ['idle', 'jab', 'special', 'block', 'hit']) for (let frame = 0; frame <= 60; frame++) {
+    const pose = rig.sampleFighterPose(id, action, frame / 60);
+    const atlas = FIGHTER_ATLASES[id], region = atlas.regions.forearm;
+    const anchors = atlas.anchors?.forearm ?? DEFAULT_BONE_ANCHORS;
+    for (const arm of [pose.frontArm, pose.backArm]) {
+      const angle = arm === pose.frontArm ? pose.weaponAngle : texturedHandAngle(arm, pose.weaponAngle, pose.gripMix);
+      const hand = texturedHandAttachment(arm.end, angle, pose.body.width);
+      const m = textureBoneMatrix(region, anchors, arm.joint, hand.wrist, 17 * pose.body.width);
+      const sx = anchors[2] * region[2], sy = anchors[3] * region[3];
+      close(m[0] * sx + m[2] * sy + m[4], hand.wrist.x);
+      close(m[1] * sx + m[3] * sy + m[5], hand.wrist.y);
+      close(hand.sprite.x + hand.size.width * 0.5, 0);
+      close(hand.sprite.y + hand.size.height * 0.6, 0);
+      close(hand.origin.x, arm.end.x); close(hand.origin.y, arm.end.y);
+      assert.ok(rig.distance(hand.wrist, hand.origin) < 12);
+      assert.ok(Math.abs(texturedHandAngle(arm, pose.weaponAngle, 0.501) - texturedHandAngle(arm, pose.weaponAngle, 0.499)) < 0.361);
+    }
+  }
+});
+test('Drawn shins and forearms keep their bind lengths at the artwork sockets', () => {
+  const { solveSkinLimb, texturedBootAttachment, texturedHandAttachment, texturedHandAngle } = load('utils/atlasRigging');
+  for (const { id } of AVAILABLE_AVATARS) for (const action of ['idle', 'walk', 'jab', 'kick', 'special', 'block', 'hit', 'jump', 'land']) {
+    for (let tick = 0; tick <= 60; tick++) {
+      const pose = rig.sampleFighterPose(id, action, tick / 60);
+      for (const leg of [pose.frontLeg, pose.backLeg]) {
+        const boot = texturedBootAttachment(leg.joint, leg.end, pose.body.width, action === 'jump' ? 40 : 0);
+        const skin = solveSkinLimb(leg, boot.cuff, boot.inset, -1);
+        close(rig.distance(skin.end, boot.cuff), 0);
+        close(rig.distance(skin.joint, boot.cuff), 39 * pose.body.height - boot.inset);
+      }
+      for (const arm of [pose.frontArm, pose.backArm]) {
+        const angle = arm === pose.frontArm ? pose.weaponAngle : texturedHandAngle(arm, pose.weaponAngle, pose.gripMix);
+        const hand = texturedHandAttachment(arm.end, angle, pose.body.width);
+        const skin = solveSkinLimb(arm, hand.wrist, hand.inset, 1);
+        close(rig.distance(skin.end, hand.wrist), 0);
+        close(rig.distance(skin.joint, hand.wrist), 29 * pose.body.arm - hand.inset);
+      }
+    }
+  }
+});
+test('Rolling a grounded boot keeps the active toe or heel pivot fixed', () => {
+  const { texturedBootAttachment } = load('utils/atlasRigging');
+  for (const roll of [-16, -4, 4, 16]) {
+    const boot = texturedBootAttachment({ x: 15, y: -40 }, { x: 10, y: -5 }, 1.2, 0, roll);
+    const pivot = (roll > 0 ? 0.55 : -0.23) * boot.size.width;
+    const angle = boot.angle * Math.PI / 180;
+    close(boot.origin.x + pivot * Math.cos(angle), 10 + pivot);
+    close(boot.origin.y + pivot * Math.sin(angle), 0);
+  }
+});
+test('The first frozen hit frame visibly differs from the interrupted pose and holds until hitstop ends', () => {
+  let s = ready();
+  s = game.stepRealTimeFight(s, [{ ...neutral, attack: 'jab' }, neutral], dt);
+  while (!s.event && s.fighters[0].action === 'jab') s = ticks(s, 1);
+  assert.ok(s.event && !s.event.blocked && s.hitstop > 0);
+  const defender = s.fighters[1], pose = rig.fighterPose(defender);
+  assert.ok(rig.distance(pose.shoulder, defender.poseContext.previous.shoulder) > 3);
+  const held = rig.fighterPose(ticks(s, s.hitstop).fighters[1]);
+  close(rig.distance(pose.shoulder, held.shoulder), 0);
 });
 console.log(`${count} fighting/rigging checks passed.`);

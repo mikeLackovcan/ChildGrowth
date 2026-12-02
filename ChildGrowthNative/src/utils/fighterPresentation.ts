@@ -1,6 +1,30 @@
 import { attackSpec, fighterPose, FighterPose, FIGHT_HZ, isAttack, Point, PoseFighter, RIG_SCALE } from './fighterRigging';
 
 /** Presentation-only geometry. Never feeds back into collisions or frame data. */
+export function fightCamera(fighters: readonly PoseFighter[], reducedMotion = false) {
+  if (reducedMotion || fighters.length !== 2) return { center: 50, zoom: 1 };
+  const separation = Math.abs(fighters[0].x - fighters[1].x);
+  // Smoothstep avoids a speed discontinuity as the fighters enter close range.
+  const t = Math.max(0, Math.min(1, (60 - separation) / 40));
+  const zoom = 1 + 0.12 * t * t * (3 - 2 * t);
+  const halfView = 50 / zoom;
+  const midpoint = (fighters[0].x + fighters[1].x) / 2;
+  const center = Math.max(halfView, Math.min(100 - halfView, midpoint));
+  return { center, zoom };
+}
+
+/** Let the striking hand overlap the struck costume; a raised guard
+ * intercepts in front of the hand. Stable ties retain normal stage order. */
+export function fighterDrawOrder(fighters: readonly PoseFighter[]): readonly [0 | 1, 0 | 1] {
+  if ((fighters[1].action === 'hit' && isAttack(fighters[0].action)) ||
+      (fighters[0].action === 'block' && isAttack(fighters[1].action))) return [1, 0];
+  return [0, 1];
+}
+
+export function projectFightX(x: number, width: number, camera: { center: number; zoom: number }) {
+  return width / 2 + (x - camera.center) * width / 100 * camera.zoom;
+}
+
 export function fighterGrounding(fighter: PoseFighter, pose: FighterPose = fighterPose(fighter)) {
   const lift = Math.max(0, fighter.y / RIG_SCALE);
   const angle = pose.bodyRotation * Math.PI / 180;
@@ -28,8 +52,8 @@ export function fighterSwingTrail(fighter: PoseFighter): SwingRibbon[] {
     const time = fighter.actionElapsed - i / 120;
     if (time * FIGHT_HZ < spec.startup) continue;
     const pose = fighterPose({ ...fighter, actionElapsed: time });
-    const outer = fighter.action === 'kick' ? pose.frontLeg.end : pose.weaponTip;
-    const root = fighter.action === 'kick' ? pose.frontLeg.joint : pose.frontArm.end;
+    const outer = fighter.action === 'kick' ? pose.frontLeg.end : fighter.action === 'jab' ? pose.frontArm.end : pose.weaponTip;
+    const root = fighter.action === 'kick' ? pose.frontLeg.joint : fighter.action === 'jab' ? pose.frontArm.joint : pose.frontArm.end;
     samples.push({ outer, inner: { x: root.x + (outer.x - root.x) * 0.45, y: root.y + (outer.y - root.y) * 0.45 } });
   }
   return samples.slice(1).map((sample, i) => ({ points: [samples[i].inner, samples[i].outer, sample.outer, sample.inner], opacity: 0.08 + (i + 1) / samples.length * 0.25 }));

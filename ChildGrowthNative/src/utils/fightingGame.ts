@@ -1,5 +1,5 @@
 import { AVAILABLE_AVATARS } from '../constants/fighters';
-import { attackCapsule, attackSpec, capsuleContact, fighterBody, fighterPose, FIGHT_DT, FIGHT_HZ, hurtCapsules, isAttack, Point, PoseContext, RIG_SCALE } from './fighterRigging';
+import { attackCapsule, attackSpec, capsuleContact, fighterBody, fighterPose, FIGHT_DT, FIGHT_HZ, hurtCapsules, isAttack, Point, PoseContext, RIG_SCALE, worldPoint } from './fighterRigging';
 
 export type FighterAction = 'idle' | 'walk' | 'takeoff' | 'jump' | 'land' | 'block' | 'jab' | 'kick' | 'special' | 'hit' | 'ko' | 'victory';
 export type AttackAction = Extract<FighterAction, 'jab' | 'kick' | 'special'>;
@@ -18,6 +18,7 @@ export interface RealTimeFighter {
   x: number;
   y: number;
   velocityY: number;
+  jumpVelocityX?: number;
   facing: -1 | 1;
   action: FighterAction;
   actionElapsed: number;
@@ -27,10 +28,11 @@ export interface RealTimeFighter {
   rounds: number;
   poseContext: PoseContext;
   recoil: number;
+  guardStun?: number;
   bufferedAction: { attack?: AttackAction; jump?: boolean; frames: number } | null;
   footwork: {
     feet: [Point, Point]; next: 0 | 1;
-    step: null | { leg: 0 | 1; from: Point; to: Point; elapsed: number; duration: number };
+    step: null | { leg: 0 | 1; from: Point; to: Point; elapsed: number; duration: number; settling?: boolean; travelling?: boolean };
   };
 }
 
@@ -79,6 +81,7 @@ export function resetFighterFootwork(fighter: RealTimeFighter) {
   const body = fighterBody(fighter.id);
   const foot = (side: number) => ({ x: fighter.x + side * body.stance * body.height * RIG_SCALE * fighter.facing, y: -5 * body.height * RIG_SCALE });
   fighter.footwork = { feet: [foot(1), foot(-1)], next: 1, step: null };
+  fighter.poseContext = { ...fighter.poseContext, footRoll: [0, 0] };
   updateFootContext(fighter);
 }
 
@@ -86,8 +89,8 @@ function updateFootContext(fighter: RealTimeFighter) {
   fighter.poseContext = { ...fighter.poseContext, feet: fighter.footwork.feet.map(p => ({ x: (p.x - fighter.x) / RIG_SCALE * fighter.facing, y: p.y / RIG_SCALE })) as [Point, Point] };
 }
 
-function changeAction(fighter: RealTimeFighter, action: FighterAction) {
-  if (fighter.action === action) return;
+function changeAction(fighter: RealTimeFighter, action: FighterAction, restart = false) {
+  if (fighter.action === action && !restart) return;
   const previous = fighterPose(fighter).targets;
   fighter.action = action;
   fighter.actionElapsed = 0;
@@ -99,27 +102,42 @@ function advanceFootwork(fighter: RealTimeFighter, dt: number, dx: number) {
   const body = fighterBody(fighter.id);
   let { feet, step, next } = fighter.footwork;
   feet = [{ ...feet[0] }, { ...feet[1] }];
-  const moving = fighter.action === 'walk' && Math.abs(dx) > 0.00001;
-  const canStep = fighter.action === 'walk' || fighter.action === 'idle' || fighter.action === 'victory';
+  const moving = (fighter.action === 'walk' || fighter.action === 'block') && Math.abs(dx) > 0.00001;
+  const canStep = fighter.action === 'walk' || (fighter.action === 'block' && moving) || fighter.action === 'idle' || fighter.action === 'victory';
   // Finish an in-flight step when an attack interrupts walking. Cancelling it
   // here would leave the supporting boot hovering for the whole attack.
-  if (!canStep && step) step = { ...step, to: { ...step.to, x: feet[step.leg].x }, duration: Math.min(step.duration, step.elapsed + 0.05) };
+  if (step && !step.settling && (!canStep || (!moving && step.travelling))) {
+    // Rebase once at the actual boot position. Shortening the old curve's
+    // duration changed its normalized time abruptly and visibly snapped it.
+    step = { ...step, from: { ...feet[step.leg] }, to: { ...step.to, x: feet[step.leg].x }, elapsed: 0, duration: 0.05, settling: true };
+  }
   const desired = (leg: number, forecast = 0): Point => ({ x: fighter.x + (leg === 0 ? 1 : -1) * body.stance * body.height * RIG_SCALE * fighter.facing + forecast, y: -5 * body.height * RIG_SCALE });
   if (!step && canStep) {
     const leg = moving ? next : Math.abs(feet[0].x - desired(0).x) > Math.abs(feet[1].x - desired(1).x) ? 0 : 1;
     if (moving || Math.abs(feet[leg].x - desired(leg).x) > 0.1 || feet[leg].y < desired(leg).y - 0.1) {
       const duration = moving ? 0.15 + body.weight * 0.025 : 0.14;
-      step = { leg, from: feet[leg], to: desired(leg, moving ? dx / dt * duration : 0), elapsed: 0, duration };
+      step = { leg, from: feet[leg], to: desired(leg, moving ? dx / dt * duration : 0), elapsed: 0, duration, travelling: moving };
     }
   }
+  const roll: [number, number] = [0, 0];
   if (step) {
     step = { ...step, elapsed: Math.min(step.duration, step.elapsed + dt) };
     const t = step.elapsed / step.duration;
+    // Rock from toe-off to heel-first landing; reverse the roll when retreating.
+    const direction = Math.sign(step.to.x - step.from.x) * fighter.facing;
+    if (step.travelling) roll[step.leg] = 16 * direction * Math.sin(2 * Math.PI * t) * Math.sin(Math.PI * t);
     const ease = t * t * (3 - 2 * t);
-    feet[step.leg] = { x: step.from.x + (step.to.x - step.from.x) * ease, y: step.from.y + (step.to.y - step.from.y) * ease - Math.sin(t * Math.PI) * (moving ? 2.6 : 1.5) };
+    const lift = step.settling ? 0 : Math.sin(t * Math.PI) ** 2 * (moving ? 2.6 : 1.5);
+    feet[step.leg] = { x: step.from.x + (step.to.x - step.from.x) * ease, y: step.from.y + (step.to.y - step.from.y) * ease - lift };
     fighter.poseContext = { ...fighter.poseContext, stridePhase: (step.leg + t) / 2, moveDirection: Math.sign(dx) * fighter.facing };
     if (t === 1) { next = (1 - step.leg) as 0 | 1; step = null; }
   }
+  const previousRoll = fighter.poseContext.footRoll ?? [0, 0];
+  const blend = 1 - Math.exp(-dt * 65);
+  fighter.poseContext = { ...fighter.poseContext, footRoll: [
+    previousRoll[0] + (roll[0] - previousRoll[0]) * blend,
+    previousRoll[1] + (roll[1] - previousRoll[1]) * blend,
+  ] };
   fighter.footwork = { feet, next, step };
   updateFootContext(fighter);
 }
@@ -173,7 +191,7 @@ function finishRound(state: RealTimeFight, winner: 0 | 1 | null): RealTimeFight 
   return { ...state, fighters, phase: matchOver ? 'matchOver' : 'roundOver', phaseTime: matchOver ? 0 : 2.1, winner };
 }
 
-function beginAction(fighter: RealTimeFighter, input: FightInput) {
+function beginAction(fighter: RealTimeFighter, input: FightInput, opponent: RealTimeFighter) {
   // One recent intention, not an attack queue. It expires in simulation frames
   // and freezes during hitstop, so early taps never become surprise attacks.
   if (input.attack || input.jump) fighter.bufferedAction = { attack: input.attack, jump: !input.attack && input.jump, frames: INPUT_BUFFER_FRAMES };
@@ -181,9 +199,12 @@ function beginAction(fighter: RealTimeFighter, input: FightInput) {
   if (buffered) fighter.bufferedAction = buffered.frames > 1 ? { ...buffered, frames: buffered.frames - 1 } : null;
   // Holding guard cancels a queued offensive action immediately.
   if (input.block) { fighter.bufferedAction = null; if (!isLocked(fighter.action) && fighter.y === 0) changeAction(fighter, 'block'); return; }
-  if (isLocked(fighter.action)) return;
+  if (isLocked(fighter.action) || (fighter.guardStun ?? 0) > 1e-8) return;
   if (buffered?.attack && (buffered.attack !== 'special' || fighter.energy >= 100) && fighter.y === 0) {
     changeAction(fighter, buffered.attack);
+    // Commit to the distance at startup. A retreat during windup can still evade.
+    const gap = Math.abs(opponent.x - fighter.x) / RIG_SCALE;
+    fighter.poseContext = { ...fighter.poseContext, strikeReach: gap - 14 * fighterBody(opponent.id).width };
     fighter.bufferedAction = null;
     fighter.attackConnected = false;
     if (buffered.attack === 'special') fighter.energy = 0;
@@ -218,20 +239,31 @@ function advanceRecoil(fighter: RealTimeFighter, dt: number) {
 function advanceFighter(fighter: RealTimeFighter, input: FightInput, dt: number) {
   const previousAction = fighter.action;
   fighter.actionElapsed += dt;
-  fighter.poseContext = { ...fighter.poseContext, transition: Math.min(1, (fighter.poseContext.transition ?? 1) + dt / 0.08) };
+  fighter.guardStun = Math.max(0, (fighter.guardStun ?? 0) - dt);
+  fighter.poseContext = { ...fighter.poseContext, guardImpact: Math.max(0, (fighter.poseContext.guardImpact ?? 0) - dt / 0.18) };
+  const retreat = input.block && input.move === -fighter.facing && fighter.y === 0 && !isLocked(fighter.action);
+  const slip = fighter.poseContext.slip ?? 0;
+  fighter.poseContext = { ...fighter.poseContext, slip: slip + ((retreat ? 1 : 0) - slip) * (1 - Math.exp(-dt / 0.07)) };
+  fighter.poseContext = { ...fighter.poseContext, transition: Math.min(1, (fighter.poseContext.transition ?? 1) + dt / (fighter.action === 'hit' ? 0.035 : 0.08)) };
   fighter.comboTimer = Math.max(0, fighter.comboTimer - dt);
   if (fighter.comboTimer === 0) fighter.combo = 0;
 
   if (fighter.action === 'takeoff' && fighter.actionElapsed + 1e-8 >= 0.1) {
     changeAction(fighter, 'jump');
     fighter.velocityY = 48;
+    // Commit at takeoff: changing direction in mid-air cannot teleport momentum.
+    fighter.jumpVelocityX = input.move * fighterSpeed(fighter.id) * 0.8;
   }
   if (fighter.y > 0 || fighter.velocityY > 0) {
+    fighter.x = clamp(fighter.x + (fighter.jumpVelocityX ?? 0) * dt, 7, 93);
     fighter.y = Math.max(0, fighter.y + fighter.velocityY * dt - 0.5 * 105 * dt * dt);
     fighter.velocityY -= 105 * dt;
     if (fighter.y === 0) {
+      fighter.poseContext = { ...fighter.poseContext, landingStrength: clamp(Math.abs(fighter.velocityY) / 48, 0.5, 1.4) };
       fighter.velocityY = 0;
-      changeAction(fighter, 'land');
+      fighter.jumpVelocityX = 0;
+      // Touching the floor must not cancel an incoming hit's recovery.
+      if (fighter.action !== 'hit') changeAction(fighter, 'land');
       resetFighterFootwork(fighter);
     }
   }
@@ -244,9 +276,10 @@ function advanceFighter(fighter: RealTimeFighter, input: FightInput, dt: number)
     changeAction(fighter, 'idle');
   }
 
-  if (!isLocked(fighter.action)) {
+  if (!isLocked(fighter.action) && (fighter.guardStun ?? 0) <= 1e-8) {
     if (input.block && fighter.y === 0) {
       changeAction(fighter, 'block');
+      if (retreat) fighter.x = clamp(fighter.x + input.move * fighterSpeed(fighter.id) * 0.45 * dt, 7, 93);
     } else if (fighter.y > 0) {
       changeAction(fighter, 'jump');
     } else if (input.move !== 0) {
@@ -266,7 +299,14 @@ function findContact(state: RealTimeFight, attackerIndex: 0 | 1) {
   const attack = attackSpec(attacker.id, attacker.action);
   const facingTarget = Math.sign(defender.x - attacker.x) === attacker.facing;
   if (!facingTarget) return;
+  const blocked = defender.action === 'block' && Math.sign(attacker.x - defender.x) === defender.facing;
   const hurt = hurtCapsules(defender);
+  if (blocked) {
+    const pose = fighterPose(defender);
+    for (const arm of [pose.backArm, pose.frontArm]) {
+      hurt.unshift({ a: worldPoint(arm.joint, defender), b: worldPoint(arm.end, defender), radius: 8 * pose.body.width * RIG_SCALE });
+    }
+  }
   // Four samples per simulation tick (240 Hz sweep approximation) prevent thin
   // blades skipping a target between poses. Active frames, not a distance gate.
   let contact = null;
@@ -282,7 +322,6 @@ function findContact(state: RealTimeFight, attackerIndex: 0 | 1) {
   }
   if (!contact) return;
 
-  const blocked = defender.action === 'block' && Math.sign(attacker.x - defender.x) === defender.facing;
   const rawDamage = attack.damage + fighterDamage(attacker.id);
   const damage = Math.max(1, Math.round(rawDamage * (blocked ? 0.25 : 1)));
   return { attackerIndex, defenderIndex, action: attacker.action, attack, damage, blocked, x: contact.x, y: contact.y };
@@ -297,9 +336,16 @@ function applyContact(state: RealTimeFight, hit: NonNullable<ReturnType<typeof f
   defender.energy = clamp(defender.energy + (blocked ? 10 : 6), 0, 100);
   const direction = attacker.x < defender.x ? 1 : -1;
   defender.recoil += direction * attack.knockback * (blocked ? 0.35 : 1);
+  if (blocked) {
+    defender.guardStun = attack.blockstun / FIGHT_HZ;
+    defender.poseContext = { ...defender.poseContext, guardImpact: action === 'special' ? 1 : action === 'kick' ? 0.8 : 0.55 };
+  }
   if (!blocked && defender.hp > 0) {
     defender.bufferedAction = null;
-    changeAction(defender, 'hit');
+    // Each new strike restarts the reaction, including a hit during hit-stun.
+    changeAction(defender, 'hit', true);
+    const localHeight = (y + defender.y) / RIG_SCALE;
+    defender.poseContext = { ...defender.poseContext, impactHigh: localHeight < -115 * fighterBody(defender.id).height, impactStrength: action === 'special' ? 1.25 : action === 'kick' ? 1.1 : 0.85 };
   }
   if (!blocked) {
     attacker.combo = attacker.comboTimer > 0 ? attacker.combo + 1 : 1;
@@ -310,7 +356,7 @@ function applyContact(state: RealTimeFight, hit: NonNullable<ReturnType<typeof f
   }
   state.eventSerial += 1;
   state.event = { serial: state.eventSerial, attacker: attackerIndex, defender: defenderIndex, damage, blocked, action, combo: attacker.combo, x, y };
-  state.hitstop = Math.max(state.hitstop, blocked ? 2 : action === 'special' ? 6 : 3);
+  state.hitstop = Math.max(state.hitstop, blocked ? 2 : action === 'special' ? 6 : action === 'kick' ? 5 : 3);
 }
 
 function fixedTick(current: RealTimeFight, inputs: [FightInput, FightInput]): RealTimeFight {
@@ -339,8 +385,8 @@ function fixedTick(current: RealTimeFight, inputs: [FightInput, FightInput]): Re
   const next: RealTimeFight = { ...current, fighters: [{ ...current.fighters[0] }, { ...current.fighters[1] }] };
   next.timeLeft = Math.max(0, next.timeLeft - dt);
 
-  beginAction(next.fighters[0], inputs[0] || EMPTY_INPUT);
-  beginAction(next.fighters[1], inputs[1] || EMPTY_INPUT);
+  beginAction(next.fighters[0], inputs[0] || EMPTY_INPUT, current.fighters[1]);
+  beginAction(next.fighters[1], inputs[1] || EMPTY_INPUT, current.fighters[0]);
   advanceFighter(next.fighters[0], inputs[0] || EMPTY_INPUT, dt);
   advanceFighter(next.fighters[1], inputs[1] || EMPTY_INPUT, dt);
   next.fighters.forEach(fighter => advanceRecoil(fighter, dt));
@@ -383,20 +429,36 @@ export function stepRealTimeFight(current: RealTimeFight, inputs: [FightInput, F
   return { ...next, remainder: Math.max(0, remaining), pendingInputs: pending.map(input => ({ ...input, attack: edgesConsumed ? undefined : input.attack, jump: !edgesConsumed && input.jump })) as [FightInput, FightInput] };
 }
 
+export const AI_REACTION_SECONDS = 0.18;
+export const AI_RESET_SECONDS = 0.24;
+
 export function chooseAiInput(state: RealTimeFight): FightInput {
   if (state.phase !== 'fighting') return EMPTY_INPUT;
   const ai = state.fighters[1];
   const player = state.fighters[0];
   const distance = Math.abs(ai.x - player.x);
   const toward = Math.sign(player.x - ai.x) as -1 | 0 | 1;
-  if (isLocked(ai.action)) return EMPTY_INPUT;
-  if (player.action === 'special' && distance < 28) return { move: 0, block: true };
+  if (isLocked(ai.action) || (ai.guardStun ?? 0) > 0 || ai.y > 0 || state.hitstop > 0) return EMPTY_INPUT;
+  // React only to an already-visible animation, never a pending player input.
+  // Fast jabs can beat this reaction; a readable heavy wind-up can be evaded.
+  if (isAttack(player.action) && player.actionElapsed >= AI_REACTION_SECONDS && distance < 28) {
+    const spec = attackSpec(player.id, player.action);
+    const stillThreatening = player.actionElapsed * FIGHT_HZ < spec.startup + spec.active;
+    if (stillThreatening) return { move: -toward as -1 | 0 | 1, block: true };
+  }
+  // Give a recovering player room to regain their stance instead of walking
+  // into them and immediately restarting pressure after every hit.
+  if (player.action === 'hit' && distance < 20) return EMPTY_INPUT;
   if (distance > 16) return { move: toward, block: false, jump: distance > 45 && state.timeLeft % 5 < 0.05 };
+  // Hold the defensive beat continuously rather than toggling guard each tick.
+  const beat = Math.floor(state.timeLeft * 3) % 9;
+  if (beat <= 1) return { move: 0, block: true };
+  // Settle into a stance after approaching or completing an attack. This also
+  // prevents repeated calls during the same rhythmic beat from chaining moves.
+  if (ai.action !== 'idle' || ai.actionElapsed < AI_RESET_SECONDS) return EMPTY_INPUT;
   if (ai.energy >= 100) return { move: 0, block: false, attack: 'special' };
   // A training rival should telegraph openings instead of chaining attacks every
   // time an animation ends. This three-second rhythm leaves room to react.
-  const beat = Math.floor(state.timeLeft * 3) % 9;
-  if (beat <= 1) return { move: 0, block: true };
   if (beat === 3) return { move: 0, block: false, attack: 'jab' };
   if (beat === 6) return { move: 0, block: false, attack: 'kick' };
   return EMPTY_INPUT;

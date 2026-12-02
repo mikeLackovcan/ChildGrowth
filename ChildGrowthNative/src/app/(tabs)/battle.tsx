@@ -4,7 +4,7 @@ import { Bot, Gamepad2, Swords, Users } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { FightingArena } from '../../components/questblox/FightingArena';
+import { FullscreenFight } from '../../components/questblox/FullscreenFight';
 import { Button, fighterFor, palette, Screen, ui } from '../../components/questblox/UI';
 import { fighterCombatImage, fighterHasCombatCutout, fighterImage } from '../../constants/fighterImages';
 import { AVAILABLE_AVATARS } from '../../constants/fighters';
@@ -63,7 +63,7 @@ export default function ArenaScreen() {
       <View accessibilityLabel={t('fight_real_time')} style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveText}>{t('fight_live')}</Text></View>
     </View>
 
-    {fighting ? <FightingArena
+    {fighting ? <FullscreenFight
       paused={settingsOpen}
       playerId={playerId}
       rivalId={rivalId}

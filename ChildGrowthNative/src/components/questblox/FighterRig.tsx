@@ -4,6 +4,7 @@ import { fighterLoadout, fighterPose, FighterLoadout, FighterPose, Point, PoseFi
 import { TexturedFighterSkin, TexturedHand } from './TexturedFighterSkin';
 import { texturedFighterAtlas } from '../../constants/fighterAtlases';
 import { fighterGrounding, fighterSwingTrail } from '../../utils/fighterPresentation';
+import { texturedHandAngle } from '../../utils/atlasRigging';
 
 interface FighterRigProps {
   fighter: PoseFighter; outfit?: string; reduceMotion: boolean; pixelsPerWorldUnit: number;
@@ -130,7 +131,7 @@ export function FighterRig({ fighter, outfit, reduceMotion, pixelsPerWorldUnit }
   const trail = reduceMotion ? [] : fighterSwingTrail(fighter);
   const s = pose.shoulder, h = pose.hip, w = pose.body.width;
   const torso = `M${s.x - 19 * w} ${s.y - 3} Q${s.x} ${s.y - 12} ${s.x + 19 * w} ${s.y - 3} Q${s.x + 28 * w} ${s.y + 9} ${h.x + 17 * w} ${h.y - 5} Q${h.x + 22 * w} ${h.y + 12} ${h.x} ${h.y + 12} Q${h.x - 22 * w} ${h.y + 12} ${h.x - 17 * w} ${h.y - 5} Q${s.x - 26 * w} ${s.y + 14} ${s.x - 19 * w} ${s.y - 3}Z`;
-  return <Svg width={280 * scale} height={280 * scale} viewBox="-140 -260 280 280" pointerEvents="none" accessible={false}>
+  return <Svg width={280 * scale} height={280 * scale} viewBox="-140 -260 280 280" pointerEvents="none" aria-hidden={true}>
     <Defs>
       <RadialGradient id={`${prefix}ground`} cx="50%" cy="50%" rx="50%" ry="50%">
         <Stop offset="0%" stopColor="#02030b" stopOpacity={1} />
@@ -149,7 +150,7 @@ export function FighterRig({ fighter, outfit, reduceMotion, pixelsPerWorldUnit }
     <G transform={`translate(0 ${-airborne / RIG_SCALE}) scale(${facing} 1)`}>
       <G transform={`rotate(${pose.bodyRotation} ${pose.hip.x} ${pose.hip.y})`}>
         {trail.map((ribbon, index) => <Polygon key={index} points={ribbon.points.map(p => `${p.x},${p.y}`).join(' ')} fill={kit.accent} opacity={ribbon.opacity} />)}
-        {atlas ? <TexturedFighterSkin atlas={atlas} pose={pose} scarf={kit.head === 'mask'} reduceMotion={reduceMotion} /> : <G>
+        {atlas ? <TexturedFighterSkin atlas={atlas} pose={pose} scarf={kit.head === 'mask'} reduceMotion={reduceMotion} deformTorso footRoll={airborne > 0 ? undefined : fighter.poseContext?.footRoll} airborneHeight={airborne / RIG_SCALE} /> : <G>
         {(kit.head === 'hat' || kit.head === 'crown') && <Path d={`M${s.x - 13} ${s.y} Q${h.x - 30} ${h.y + 12} ${h.x - 37 - (reduceMotion ? 0 : pose.followThrough)} ${h.y + 24} Q${h.x - 9} ${h.y + 32} ${h.x + 5} ${h.y + 16} L${s.x + 8} ${s.y + 2}Z`} fill={materials.suit} stroke={kit.accent} strokeWidth={1} />}
         <Limb limb={pose.backLeg} kit={kit} materials={materials} width={w} leg rear />
         <Limb limb={pose.backArm} kit={kit} materials={materials} width={w} rear />
@@ -164,9 +165,13 @@ export function FighterRig({ fighter, outfit, reduceMotion, pixelsPerWorldUnit }
         <Head kit={kit} pose={pose} outfit={outfit} materials={materials} reduceMotion={reduceMotion} />
         <Limb limb={pose.frontArm} kit={kit} materials={materials} width={w} />
         </G>}
-        <G transform={`translate(${pose.frontArm.end.x} ${pose.frontArm.end.y}) rotate(${pose.weaponAngle})`}><Weapon kit={kit} /></G>
-        {kit.weapon !== 'gauntlet' && (atlas ? <TexturedHand atlas={atlas} at={pose.frontArm.end} angle={pose.weaponAngle} /> : <Hand at={pose.frontArm.end} material={materials.skin} angle={pose.weaponAngle} />)}
-        {pose.gripMix > 0.5 && (atlas ? <TexturedHand atlas={atlas} at={pose.backArm.end} angle={pose.weaponAngle} /> : <Hand at={pose.backArm.end} material={materials.skin} angle={pose.weaponAngle} />)}
+        <G transform={`translate(${pose.frontArm.end.x} ${pose.frontArm.end.y}) rotate(${pose.weaponAngle})`}>{kit.weapon === 'gauntlet' && action === 'jab' ? <G>
+          <Path d="M-13 -6 Q-10 -9 -4 -7 L1 -9 Q7 -10 9 -5 L9 3 Q8 8 1 8 L-8 6 L-13 5Z" fill="#efbc45" stroke="#986724" strokeWidth={1.2} />
+          <Path d="M-12 -5 L-6 -6 L-6 6 L-12 5Z" fill="#a16d26" />
+          <Path d="M0 -7 Q5 -9 8 -4 M2 0 L8 0" fill="none" stroke="#ffe6a0" strokeWidth={1.6} />
+        </G> : <Weapon kit={kit} />}</G>
+        {atlas && !(kit.weapon === 'gauntlet' && action === 'jab') ? <TexturedHand atlas={atlas} at={pose.frontArm.end} angle={pose.weaponAngle} width={w} /> : kit.weapon !== 'gauntlet' && <Hand at={pose.frontArm.end} material={materials.skin} angle={pose.weaponAngle} />}
+        {pose.gripMix > 0.5 && (atlas ? <TexturedHand atlas={atlas} at={pose.backArm.end} angle={texturedHandAngle(pose.backArm, pose.weaponAngle, pose.gripMix)} width={w} /> : <Hand at={pose.backArm.end} material={materials.skin} angle={pose.weaponAngle} />)}
         {action === 'block' && <Path d="M39 -153 Q65 -108 39 -68" stroke={kit.accent} strokeWidth={4} opacity={0.7} fill="none" />}
       </G>
     </G>

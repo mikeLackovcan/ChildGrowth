@@ -149,6 +149,7 @@ export const FIGHTER_ATLASES: Partial<Record<string, FighterAtlas>> = {
 const classicHeads = require('../assets/fighter-atlases/heads-classic-right-v1.png');
 const fantasyHeads = require('../assets/fighter-atlases/heads-fantasy-right-v1.png');
 const combatHeads: [string, ImageSourcePropType, AtlasRegion, number][] = [
+  ['roblox_noob', classicHeads, [84, 271, 229, 271], 0.46],
   ['roblox_ninja', classicHeads, [488, 299, 258, 237], 0.6],
   ['roblox_bacon_hair', classicHeads, [930, 238, 247, 303], 0.49],
   ['roblox_builderman', classicHeads, [74, 751, 269, 304], 0.49],

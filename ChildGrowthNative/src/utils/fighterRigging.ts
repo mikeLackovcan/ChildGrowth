@@ -1,3 +1,5 @@
+import { ninjaKickSamples } from './ninjaKickSamples';
+import { texturedBootAttachment } from './fighterBoot';
 import type { AttackAction, FighterAction } from './fightingGame';
 
 export type Point = { x: number; y: number };
@@ -53,6 +55,11 @@ export interface PoseTargets {
 export interface PoseContext {
   feet?: [Point, Point]; velocityY?: number; stridePhase?: number; moveDirection?: number;
   previous?: PoseTargets; transition?: number;
+  slip?: number; impactHigh?: boolean; impactStrength?: number;
+  landingStrength?: number;
+  guardImpact?: number;
+  strikeReach?: number;
+  footRoll?: [number, number];
 }
 export const isAttack = (a: FighterAction): a is AttackAction => a === 'jab' || a === 'kick' || a === 'special';
 export function attackSpec(id: string, action: AttackAction) {
@@ -60,7 +67,7 @@ export function attackSpec(id: string, action: AttackAction) {
   const base = action === 'jab' ? { startup: 6, active: 4, recovery: 12, damage: 7, knockback: 2.5, energy: 12 }
     : action === 'kick' ? { startup: 13, active: 5, recovery: 17, damage: 11, knockback: 4, energy: 18 }
       : { startup: 20 + kit.windup, active: 8, recovery: 22 + kit.recovery, damage: 20, knockback: 6, energy: 0 };
-  return { ...base, total: base.startup + base.active + base.recovery };
+  return { ...base, blockstun: action === 'jab' ? 6 : action === 'kick' ? 10 : 16, total: base.startup + base.active + base.recovery };
 }
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -96,11 +103,18 @@ function sharedReach(target: Point, first: Point, second: Point, radius: number)
 }
 export function sampleFighterPose(id: string, action: FighterAction, seconds: number, context: PoseContext = {}) {
   const body = fighterBody(id);
+  // Shared body mechanics retain the roster's authored silhouettes and scale
+  // with each fighter's body dimensions below.
+  // Principles: anticipation/weight transfer (Animation Mentor), with planted
+  // IK supports (Epic's pose-warping approach). Values are art-directed, not
+  // motion-capture measurements or a biomechanical simulation.
   const frame = Math.max(0, seconds * FIGHT_HZ);
   let hip = point(0, -68), shoulder = point(body.lean, -114);
   let hand = point(34, -112), rearHand = point(0, -123);
   let foot = point(body.stance, -5), rearFoot = point(-body.stance, -5);
-  let weaponAngle = -65, bodyRotation = 0;
+  const restAngle = id === 'roblox_ninja' ? 58 : -65;
+  let bootPitch: number | undefined;
+  let weaponAngle = restAngle, bodyRotation = 0;
   const breathe = Math.sin(seconds * body.rhythm) * (1.5 - body.weight * 0.7);
   hip.y += breathe; shoulder.y += breathe; hand.y += breathe; rearHand.y += breathe;
   if (action === 'walk') {
@@ -108,11 +122,15 @@ export function sampleFighterPose(id: string, action: FighterAction, seconds: nu
     const gait = Math.sin(phase * Math.PI * 2);
     foot = point(body.stance - gait * 15, -5 - Math.max(0, Math.cos(phase * Math.PI * 2)) * 12);
     rearFoot = point(-body.stance + gait * 15, -5 - Math.max(0, -Math.cos(phase * Math.PI * 2)) * 12);
-    hip.y += Math.sin(phase * Math.PI) * (2 + body.weight * 2);
+    // Both half-strides have the same weight transfer. The old half-frequency
+    // bob changed pelvis height when switching the leading foot.
+    const weightShift = Math.sin(phase * Math.PI * 2) ** 2;
+    hip.y += weightShift * (2 + body.weight * 2);
+    shoulder.y += weightShift * 1.2;
     shoulder.x += (context.moveDirection ?? 1) * 4;
     hand.x -= gait * 3; rearHand.x += gait * 4;
   } else if (action === 'takeoff' || action === 'land') {
-    const compression = action === 'takeoff' ? Math.sin(Math.min(1, seconds / 0.1) * Math.PI * 0.65) : Math.sin(Math.min(1, seconds / 0.18) * Math.PI);
+    const compression = action === 'takeoff' ? Math.sin(Math.min(1, seconds / 0.1) * Math.PI * 0.65) : Math.sin(smooth(seconds / 0.18) * Math.PI) * clamp(context.landingStrength ?? 1, 0.5, 1.4);
     hip.y += compression * (10 + body.weight * 5); shoulder.y += compression * 12;
     shoulder.x += compression * 5; hand = point(26, -103 + compression * 8); rearHand = point(-12, -110 + compression * 10);
   } else if (action === 'jump') {
@@ -124,24 +142,81 @@ export function sampleFighterPose(id: string, action: FighterAction, seconds: nu
     rearHand = point(-20, -114 - Math.max(0, rise) * 18);
     shoulder.x += rise * 3;
   } else if (action === 'block') {
-    hip.y += 6; shoulder = point(-4, -106); hand = point(26, -136); rearHand = point(18, -112); weaponAngle = -90;
+    hip.y += 6; shoulder = point(-4, -106); hand = point(26, -136); rearHand = point(18, -112); weaponAngle = id === 'roblox_ninja' ? 77 : -90;
+    const slip = clamp(context.slip ?? 0, 0, 1);
+    hip.x -= slip * 6; hip.y += slip * 4;
+    shoulder.x -= slip * 18; shoulder.y += slip * 2;
+    hand.x -= slip * 18; rearHand.x -= slip * 14;
+    const brace = clamp(context.guardImpact ?? 0, 0, 1);
+    shoulder.x -= brace * 6; shoulder.y += brace * 3;
+    hip.y += brace * 3; hand.x -= brace * 8; rearHand.x -= brace * 5;
+    {
+      const settle = smooth(seconds / 0.09);
+      hip.x -= settle * (2 + brace * 3);
+      hip.y += settle * brace * 3;
+      rearHand = blend(rearHand, point(shoulder.x + 14, shoulder.y - 20), settle);
+    }
   } else if (isAttack(action)) {
     const spec = attackSpec(id, action);
     const wind = smooth(frame / Math.max(1, spec.startup - 3));
     const strike = smooth((frame - spec.startup + 3) / 3);
     const recover = smooth((frame - spec.startup - spec.active) / spec.recovery);
     const power = strike * (1 - recover);
+    const reach = clamp((context.strikeReach ?? Infinity) / body.height, 32, action === 'kick' ? 71 : 70);
     const anticipation = wind * (1 - strike);
     const hipDrive = smooth((frame - spec.startup + 5) / 4) * (1 - recover);
     hip.x += hipDrive * 7 - anticipation * (3 + body.weight * 2);
     shoulder.x += power * (action === 'kick' ? -9 : 12) - anticipation * 8;
     if (action === 'jab') {
-      hand = arc(blend(hand, point(15, -104), anticipation), point(39, -126), point(70, -113), power);
-      weaponAngle = mix(-65, -25, power);
+      {
+        // The shoulder begins turning before the fist accelerates. Preserve
+        // the contact endpoint, active window, and the existing hip lead.
+        const shoulderDrive = smooth((frame - spec.startup + 4) / 3) * (1 - recover);
+        shoulder.x += (shoulderDrive - power) * 12;
+        hip.y += anticipation * 3 - hipDrive * 1.5;
+        shoulder.y -= shoulderDrive * 2;
+      }
+      hand = arc(blend(hand, point(15, -104), anticipation), point(39, -126), point(reach, -113), power);
+      // Retract below the outgoing line, elbow first, instead of rewinding
+      // the strike arc. Active frames and reach are deliberately unchanged.
+      if (recover > 0) hand = arc(point(reach, -113), point(38, -102), point(34, -112 + breathe), recover);
+      // Keep the non-striking hand at the cheek while the hip leads the fist.
+      rearHand = blend(rearHand, point(shoulder.x + 4, -128), power);
+      weaponAngle = mix(restAngle, id === 'roblox_noob' ? -4 : -25, power);
     } else if (action === 'kick') {
-      foot = arc(blend(foot, point(15, -46), anticipation), point(34, -108), point(71, -80), power);
-      hip.x -= power * 8; hip.y -= power * 3;
-      hand = blend(hand, point(15, -128), power); rearHand = blend(rearHand, point(-32, -102), power);
+      if (id === 'roblox_ninja') {
+        const index = Math.min(frame, ninjaKickSamples.length - 1);
+        const lower = Math.floor(index);
+        const a = ninjaKickSamples[lower], b = ninjaKickSamples[Math.ceil(index)];
+        const channel = (n: number) => mix(a[n], b[n], index - lower);
+        // Retarget the authored ankle travel to the distance committed at startup.
+        const travel = channel(0), lift = channel(1);
+        const dx = travel < 0 ? travel * 76 : travel / 0.57 * (reach - body.stance);
+        foot = point(body.stance + dx, -5 - lift * 85);
+        hip.x += channel(3) * 60; hip.y -= channel(4) * 60;
+        // The exported points include pelvis travel and chest rotation in rig space.
+        // Anchor their displacements to Ninja's game stance, with Y pointing down.
+        shoulder = point(body.lean + channel(5) * 60, -114 + breathe - channel(6) * 60);
+        hand = point(34 + channel(7) * 60, -112 + breathe - channel(8) * 60);
+        rearHand = point(channel(9) * 60, -123 + breathe - channel(10) * 60);
+        bootPitch = channel(2);
+      } else {
+        foot = arc(blend(foot, point(15, -46), anticipation), point(34, -108), point(reach, -80), power);
+        // Fold the knee back toward the body before lowering the foot. This
+        // avoids the straight-leg pendulum that makes a kick look weightless.
+        if (recover > 0) foot = arc(point(reach, -80), point(5, -65), point(body.stance, -5), recover);
+        hip.x -= power * 8; hip.y -= power * 3;
+        {
+          // Load the standing leg during the chamber, then counterbalance the
+          // extension. The rear foot remains a world-space IK anchor.
+          hip.x -= anticipation * 7 + power * 4;
+          hip.y += anticipation * 4;
+          shoulder.x -= power * 3;
+          shoulder.y += anticipation * 2;
+        }
+        hand = blend(hand, point(15, -128), power);
+        rearHand = blend(rearHand, point(-32, -102), power);
+      }
     } else {
       const weapon = fighterLoadout(id).weapon;
       const sweep = clamp((frame - spec.startup) / spec.active, 0, 1);
@@ -152,12 +227,25 @@ export function sampleFighterPose(id: string, action: FighterAction, seconds: nu
       const contactHand = point(61 - (weapon === 'cannon' ? sweep * 6 : 0), heavy ? -112 + sweep * 12 : -107);
       hand = arc(blend(hand, windupHand, anticipation), thrust ? point(32, -112) : point(32, -163), contactHand, power);
       const contactAngle = thrust ? 0 : heavy ? mix(-42, 42, sweep) : cast ? -8 : mix(-22, 25, sweep);
-      weaponAngle = mix(mix(-65, thrust ? -8 : -150, anticipation), contactAngle, power);
+      weaponAngle = mix(mix(restAngle, thrust ? -8 : -150, anticipation), contactAngle, power);
       rearHand = blend(rearHand, point(20, -104), power);
     }
   } else if (action === 'hit') {
-    const recoil = Math.sin(Math.PI * clamp(seconds / 0.34, 0, 1));
-    shoulder.x -= recoil * 18; hip.x -= recoil * 5; hand.x -= recoil * 20;
+    // Fast impact, slower recovery. A body strike folds the trunk; a high
+    // strike rocks it back. The same solved pose remains the hurt geometry.
+    const recoil = smooth(seconds / 0.045) * (1 - smooth((seconds - 0.065) / 0.275)) * (context.impactStrength ?? 1);
+    const high = context.impactHigh ?? true;
+    shoulder.x += recoil * (high ? -20 : 12); shoulder.y += recoil * (high ? 3 : 13);
+    hip.x -= recoil * 6; hip.y += recoil * 4;
+    hand.x -= recoil * 16; hand.y += recoil * (high ? -6 : 12);
+    rearHand.y += recoil * (high ? -3 : 10);
+    {
+      // Knees absorb the impact just after the upper-body reaction; they do
+      // not anticipate a hit before contact. Head/body impacts stay distinct.
+      const absorb = smooth((seconds - 0.025) / 0.065) * (1 - smooth((seconds - 0.12) / 0.22)) * clamp(context.impactStrength ?? 1, 0, 1.5);
+      hip.y += absorb * 5; shoulder.y += absorb * 2;
+      rearHand.x += recoil * (high ? -8 : 5);
+    }
   } else if (action === 'victory') {
     const lift = smooth(seconds / 0.55);
     hand = blend(hand, point(21, -164), lift);
@@ -192,6 +280,16 @@ export function sampleFighterPose(id: string, action: FighterAction, seconds: nu
     };
   }
   ({ hip, shoulder, hand, rearHand, foot, rearFoot, weaponAngle, bodyRotation } = targets);
+  // Add the first contact pose to the interrupted movement, even on the
+  // frozen tick. Fade it into the existing full-body recoil as movement resumes.
+  if (action === 'hit' && context.impactStrength) {
+    const contact = context.impactStrength * body.height * (1 - smooth(seconds / 0.09));
+    const high = context.impactHigh;
+    shoulder = point(shoulder.x + contact * (high ? -9 : 3), shoulder.y + contact * (high ? 1 : 7));
+    hip = point(hip.x - contact * 2, hip.y + contact * 2);
+    rearHand = point(rearHand.x - contact * 4, rearHand.y + contact * (high ? -4 : 5));
+    hand = point(hand.x - contact * 5, hand.y + contact * (high ? -2 : 5));
+  }
   if (context.feet && action !== 'jump' && action !== 'ko') {
     // Lower the pelvis instead of stretching/sliding a support leg when the
     // root travels between planted feet. Keep a small bend at full extension.
@@ -219,9 +317,14 @@ export function sampleFighterPose(id: string, action: FighterAction, seconds: nu
   const backLeg = solveLimb(point(hip.x - 8 * body.width, hip.y), rearFoot, 36 * body.height, 39 * body.height, -1);
   const head = point(shoulder.x + 3, shoulder.y - 27 * body.height);
   const weaponTip = point(frontArm.end.x + Math.cos(angle) * kit.length, frontArm.end.y + Math.sin(angle) * kit.length);
-  const followThrough = Math.sin(seconds * 8 - 0.6) * Math.exp(-seconds * 2) * (isAttack(action) || action === 'hit' ? 12 : 2);
+  // Accessories lag behind acceleration, rather than snapping on the first
+  // wind-up frame. Keep this secondary motion out of collision calculations.
+  const followAge = isAttack(action) ? Math.max(0, seconds - attackSpec(id, action).startup / FIGHT_HZ) : seconds;
+  const followThrough = isAttack(action) || action === 'hit'
+    ? Math.sin(followAge * 12) * Math.exp(-followAge * 5) * (10 + body.weight * 3)
+    : Math.sin(seconds * body.rhythm) * 1.2;
   targets = { ...targets, hip, shoulder, hand: frontArm.end, rearHand: backArm.end };
-  return { hip, shoulder, head, frontArm, backArm, frontLeg, backLeg, weaponAngle, weaponTip, bodyRotation, targets, body,
+  return { hip, shoulder, head, frontArm, backArm, frontLeg, backLeg, bootPitch, weaponAngle, weaponTip, bodyRotation, targets, body,
     headTilt: clamp(-(shoulder.x - hip.x) * 0.24, -10, 10), followThrough, grip, gripMix };
 }
 export type FighterPose = ReturnType<typeof sampleFighterPose>;
@@ -234,9 +337,22 @@ export function attackCapsule(f: PoseFighter): Capsule | null {
   if (!isAttack(f.action)) return null;
   const pose = fighterPose(f);
   const kit = fighterLoadout(f.id);
-  const a = f.action === 'kick' ? pose.frontLeg.joint : f.action === 'special' ? pose.frontArm.end : pose.frontArm.joint;
-  const b = f.action === 'kick' ? pose.frontLeg.end : f.action === 'special' ? pose.weaponTip : pose.frontArm.end;
-  return { a: worldPoint(a, f), b: worldPoint(b, f), radius: (f.action === 'special' ? kit.radius : 9) * RIG_SCALE };
+  if (f.action === 'kick') {
+    const leg = pose.frontLeg;
+    const boot = texturedBootAttachment(leg.joint, leg.end, pose.body.width, f.y / RIG_SCALE, f.y > 0 ? 0 : f.poseContext?.footRoll?.[0], pose.bootPitch);
+    const angle = boot.angle * Math.PI / 180;
+    const sole = (u: number) => {
+      const x = (u - 0.32) * boot.size.width, y = -5;
+      return worldPoint(point(boot.origin.x + x * Math.cos(angle) - y * Math.sin(angle),
+        boot.origin.y + x * Math.sin(angle) + y * Math.cos(angle)), f);
+    };
+    return { a: sole(0.19), b: sole(0.82), radius: 5 * RIG_SCALE };
+  }
+  if (f.action === 'jab') {
+    const palm = worldPoint(pose.frontArm.end, f);
+    return { a: palm, b: palm, radius: 8.5 * pose.body.width * RIG_SCALE };
+  }
+  return { a: worldPoint(pose.frontArm.end, f), b: worldPoint(pose.weaponTip, f), radius: kit.radius * RIG_SCALE };
 }
 export function hurtCapsules(f: PoseFighter): Capsule[] {
   const p = fighterPose(f);
