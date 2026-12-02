@@ -1266,7 +1266,7 @@ export const useAppStore = create<AppState>((set, get) => {
     }
 
     await get().saveMockState();
-    return { success: true, message: 'Registration successful! Welcome to QuestBlox ??' };
+    return { success: true, message: 'Registration successful! Welcome to Questchamp ??' };
   },
 
   loginWithEmail: async (email, password) => {
@@ -1319,7 +1319,7 @@ export const useAppStore = create<AppState>((set, get) => {
       const credential = GoogleAuthProvider.credential(idToken, accessToken);
       const userCredential = await signInWithCredential(auth, credential);
       await completeProviderSignIn(userCredential.user, role, null);
-      return { success: true, message: 'Welcome to QuestBlox!' };
+      return { success: true, message: 'Welcome to Questchamp!' };
     } catch (err: any) {
       console.warn('Firebase Google sign-in failed:', err?.message || err);
       return { success: false, message: err?.message || 'Google sign-in failed.' };
@@ -1342,7 +1342,7 @@ export const useAppStore = create<AppState>((set, get) => {
         } catch (e) {}
       }
       await completeProviderSignIn(userCredential.user, role, fullName);
-      return { success: true, message: 'Welcome to QuestBlox!' };
+      return { success: true, message: 'Welcome to Questchamp!' };
     } catch (err: any) {
       console.warn('Firebase Apple sign-in failed:', err?.message || err);
       return { success: false, message: err?.message || 'Apple sign-in failed.' };

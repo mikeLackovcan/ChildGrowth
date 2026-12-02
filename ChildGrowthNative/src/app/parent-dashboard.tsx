@@ -20,7 +20,7 @@ export default function ParentDashboardScreen() {
 
   const handleDeleteAccount = async () => {
     const ok = await confirmAction(
-      t('delete_account_confirm', 'Permanently delete your QuestBlox account and all its data? This cannot be undone.'),
+      t('delete_account_confirm', 'Permanently delete your Questchamp account and all its data? This cannot be undone.'),
       t('delete_account_btn', 'Delete account'),
       true,
     );
