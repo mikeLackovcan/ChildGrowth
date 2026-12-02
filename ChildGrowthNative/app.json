@@ -9,7 +9,7 @@
     "scheme": "questblox",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.questblox.app",
+      "bundleIdentifier": "com.questhero.app",
       "buildNumber": "1",
       "supportsTablet": false,
       "usesAppleSignIn": true,
