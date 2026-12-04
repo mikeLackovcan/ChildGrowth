@@ -1,4 +1,7 @@
-{
+// App Store listing for eas metadata:push.
+// Private review details come from environment variables so they are never committed:
+//   ASC_REVIEW_PHONE (for example +421...), ASC_DEMO_USERNAME, ASC_DEMO_PASSWORD
+const config = {
   "configVersion": 0,
   "apple": {
     "copyright": "2026 Michal Fecko",
@@ -69,4 +72,14 @@
       "notes": "Quest Champ is a family habit and chore app for children ages 5-12.\n\nHow to review:\n1. Children can use the full core app without an account: on the first screen tap \"Kid - Play now\" (guest mode, no email needed). Quests, rewards, focus sessions and reminders work fully offline on the device.\n2. Parent features (family dashboard, linking a child device by QR or pairing code) need a parent account. Use the demo parent account above; it already has a linked child profile.\n3. Account deletion: sign in, open Settings, choose Delete account and confirm.\n\nThe camera is used only to scan a family QR code when linking a parent and child. There are no ads, no in-app purchases and no tracking. Sign in with Google is not offered on iOS."
     }
   }
+};
+
+const review = config.apple.review;
+review.phone = process.env.ASC_REVIEW_PHONE || "";
+if (process.env.ASC_DEMO_USERNAME && process.env.ASC_DEMO_PASSWORD) {
+  review.demoUsername = process.env.ASC_DEMO_USERNAME;
+  review.demoPassword = process.env.ASC_DEMO_PASSWORD;
+  review.demoRequired = true;
 }
+
+module.exports = config;
