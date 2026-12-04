@@ -22,7 +22,9 @@
       "gambling": false,
       "unrestrictedWebAccess": false,
       "kidsAgeBand": null,
-      "seventeenPlus": false
+      "seventeenPlus": false,
+      "ageRatingOverride": "NONE",
+      "koreaAgeRatingOverride": "NONE"
     },
     "info": {
       "en-US": {
@@ -45,7 +47,16 @@
         ],
         "marketingUrl": "https://mikelackovcan.github.io/ChildGrowth/",
         "supportUrl": "https://mikelackovcan.github.io/ChildGrowth/support.html",
-        "privacyPolicyUrl": "https://mikelackovcan.github.io/ChildGrowth/privacy.html"
+        "privacyPolicyUrl": "https://mikelackovcan.github.io/ChildGrowth/privacy.html",
+        "screenshots": {
+          "APP_IPHONE_67": [
+            "./store/ios-screenshots/01-home.png",
+            "./store/ios-screenshots/02-world.png",
+            "./store/ios-screenshots/03-shop.png",
+            "./store/ios-screenshots/04-parent.png",
+            "./store/ios-screenshots/05-welcome.png"
+          ]
+        }
       }
     },
     "release": {
