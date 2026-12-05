@@ -1,5 +1,5 @@
 <!doctype html><meta charset="utf-8"><title>send</title><body>sending…<script>
 (async()=>{const names=['01-home','02-world','03-shop','04-parent','05-welcome'];const files=[];
-for(const n of names){const b=await (await fetch(n+'.jpg')).arrayBuffer();files.push({name:n+'.jpg',buf:b});}
+for(const n of names){const b=await (await fetch(n+'.png')).arrayBuffer();files.push({name:n+'.png',buf:b});}
 const t=window.opener||window.parent; t.postMessage({qcShots:files},'https://appstoreconnect.apple.com');document.body.textContent='sent '+files.length;})();
 </script></body>
