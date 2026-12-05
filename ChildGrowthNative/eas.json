@@ -28,6 +28,10 @@
       "android": {
         "track": "alpha",
         "releaseStatus": "completed"
+      },
+      "ios": {
+        "ascAppId": "6841990781",
+        "metadataPath": "./store.config.js"
       }
     }
   }
