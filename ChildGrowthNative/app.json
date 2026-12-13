@@ -57,6 +57,9 @@
       }
     },
     "android": {
+      "runtimeVersion": {
+        "policy": "appVersion"
+      },
       "softwareKeyboardLayoutMode": "resize",
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
