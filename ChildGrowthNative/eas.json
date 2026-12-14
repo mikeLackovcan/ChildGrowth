@@ -26,8 +26,9 @@
   "submit": {
     "production": {
       "android": {
-        "track": "alpha",
-        "releaseStatus": "completed"
+        "serviceAccountKeyPath": "../../../questchamp-play-upload-key.json",
+        "track": "production",
+        "releaseStatus": "draft"
       },
       "ios": {
         "ascAppId": "6841990781",
